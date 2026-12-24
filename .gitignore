@@ -1,0 +1,13 @@
+# build outputs (regenerate with ./build.sh)
+build/
+*.apk
+*.apk.idsig
+*.dex
+
+# local / editor
+.DS_Store
+*.log
+__pycache__/
+*.iml
+.idea/
+.gradle/

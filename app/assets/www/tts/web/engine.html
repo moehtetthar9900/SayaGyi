@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SayaGyi · G2P engine</title>
+<style>html,body{margin:0;background:#0b0d12;color:#7d8597;font:13px system-ui}</style>
+</head>
+<body>
+<div id="boot">G2P engine</div>
+<script type="module">
+// SayaGyi — Burmese text front-end (SagaPyaw G2P).
+// Turns text into per-chunk phoneme token ids + voice style vectors; the actual
+// ONNX inference and audio playback run natively in TtsEngine (onnxruntime-android).
+import { planChunks, verbalize, prepareNames, toTokens, phonemizeDetailed } from '../dist/sagapyaw.mjs';
+
+const $boot = document.getElementById('boot');
+function emit(state, msg) {
+  try { SayaBridge.ttsEvent(state, String(msg ?? '')); } catch (_) {}
+  if ($boot) $boot.textContent = `${state} ${msg ?? ''}`;
+}
+
+let meta = null;
+let metaVoice = null;
+let loading = null;
+
+async function loadMeta(voice) {
+  if (meta && metaVoice === voice) return meta;
+  if (loading) {
+    try { await loading; } catch (_) {}
+    if (meta && metaVoice === voice) return meta;
+  }
+  loading = (async () => {
+    const res = await fetch(`../models/${encodeURIComponent(voice)}/voice.json`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`voice.json မတွေ့ပါ (HTTP ${res.status})`);
+    const m = await res.json();
+    meta = m;
+    metaVoice = voice;
+    return m;
+  })();
+  try { return await loading; } finally { loading = null; }
+}
+
+function pickStyle(m, count) {
+  const { centers, styles } = m;
+  let best = 0;
+  let bestDelta = Infinity;
+  for (let i = 0; i < centers.length; i += 1) {
+    const d = Math.abs(centers[i] - count);
+    if (d < bestDelta) { bestDelta = d; best = i; }
+  }
+  return styles[best];
+}
+
+function buildChunks(m, text, firstLimit) {
+  const clean = String(text ?? '').trim();
+  if (!clean) throw new Error('စာသား မရှိပါ');
+  const spoken = verbalize(clean);
+  const pieces = planChunks(spoken, 200, firstLimit, 'sentence');
+  const out = [];
+  for (const piece of pieces) {
+    const { phon } = phonemizeDetailed(toTokens(prepareNames(piece)));
+    const tokens = [];
+    for (const ch of phon) {
+      const id = m.vocab[ch];
+      if (id !== undefined) tokens.push(id);
+    }
+    if (!tokens.length) continue;
+    if (tokens.length > 508) throw new Error('အသံဖတ်ရန် စာသား ရှည်လွန်းသည်');
+    out.push({ text: piece, tokens, style: pickStyle(m, tokens.length) });
+  }
+  if (!out.length) throw new Error('ဖတ်ပြရန် စာသားများ မထွက်ပါ');
+  return out;
+}
+
+window.SayaG2P = {
+  async plan(text, voice, firstLimit, reqId) {
+    let payload;
+    try {
+      const m = await loadMeta(voice || 'shoon');
+      const chunks = buildChunks(m, text, firstLimit || 22);
+      payload = { ok: true, sampleRate: m.sample_rate || 24000, chunks };
+    } catch (e) {
+      payload = { ok: false, error: String(e?.message ?? e) };
+    }
+    try { SayaBridge.g2pResult(String(reqId), JSON.stringify(payload)); } catch (_) {}
+  },
+  status() { return { voice: metaVoice, loaded: Boolean(meta) }; },
+};
+
+emit('boot', 'g2p');
+</script>
+</body>
+</html>

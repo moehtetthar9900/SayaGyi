@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#F6F5FF" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>SayaGyi</title>
+<link rel="icon" href="icon-192.png" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+
+<div id="app">
+  <header id="top">
+    <div class="brand">
+      <div class="name">SayaGyi</div>
+      <div class="sub"><span id="statusText">စတင်နေသည်…</span></div>
+    </div>
+    <div class="topbtns">
+      <button id="btnModels" class="iconbtn" title="မော်ဒယ်များ" aria-label="မော်ဒယ်များ">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><path d="M10 3v9m0 0l-3.2-3.2M10 12l3.2-3.2M4 15.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btnSettings" class="iconbtn" title="ဆက်တင်" aria-label="ဆက်တင်">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.7"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2M4.6 4.6l1.4 1.4M14 14l1.4 1.4M15.4 4.6L14 6M6 14l-1.4 1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav id="tabs">
+    <button data-tab="tts" class="on">စာသားဖတ်ပြ</button>
+    <button data-tab="stt">အသံမှတ်သား</button>
+    <button data-tab="clone">ငါ့အသံ</button>
+  </nav>
+
+  <main>
+    <!-- ============ TTS ============ -->
+    <section class="page on" id="page-tts">
+      <div class="card">
+        <div class="rowlabel"><b>ဖတ်ပြစေချင်တဲ့ စာသား</b><span id="charCount">0 / 500</span></div>
+        <textarea id="ttsText" maxlength="500" placeholder="ဖတ်ပြေစေချင်တဲ့ မြန်မာစာသားကို ဒီမှာ ရေးပါ…"></textarea>
+
+        <div class="rowlabel" style="margin-top:13px;margin-bottom:8px"><b>အသံ</b><span>နှိပ်ပြီး ရွေးပါ</span></div>
+        <button id="voicePick" class="voicepick" aria-label="အသံရွေးရန်">
+          <span class="av" id="vpAv">S</span>
+          <span class="vt"><b id="vpName">Shoon</b><small id="vpSub">အမျိုးသမီးအသံ · Nara Mini v1</small></span>
+          <span class="chg">ရွေးမည်
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 2.5L8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </button>
+
+        <div class="actions">
+          <button id="btnSpeak" class="btn primary">
+            <svg width="16" height="16" viewBox="0 0 18 18" fill="#fff"><path d="M5 3.2c0-.8.9-1.3 1.6-.9l8 4.8c.7.4.7 1.4 0 1.8l-8 4.8c-.7.4-1.6-.1-1.6-.9V3.2z"/></svg>
+            ဖတ်ပြမည်
+          </button>
+          <button id="btnStop" class="btn stop" aria-label="ရပ်">
+            <svg width="15" height="15" viewBox="0 0 15 15"><rect x="1.5" y="1.5" width="12" height="12" rx="3.5" fill="#4A4380"/></svg>
+          </button>
+        </div>
+        <div class="status" id="ttsStatus"></div>
+        <div class="tiny" id="ttsModeHint"></div>
+      </div>
+
+      <div class="card">
+        <div class="rowlabel"><b>အမြန်စာကြောင်းများ</b><span>နှိပ်ပြီး ထည့်ပါ</span></div>
+        <div class="ideas" id="samples"></div>
+      </div>
+    </section>
+
+    <!-- ============ STT ============ -->
+    <section class="page" id="page-stt">
+      <div class="card">
+        <div class="orbwrap">
+          <button id="btnMic" class="orb" aria-label="အသံဖမ်းရန်">
+            <svg width="42" height="42" viewBox="0 0 46 46" fill="none"><rect x="16" y="5" width="14" height="24" rx="7" fill="#fff"/><path d="M9 22a14 14 0 0028 0M23 36v6" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg>
+          </button>
+          <div class="state" id="sttState">မိုက်ကို နှိပ်ပြီး ပြောပါ</div>
+          <div class="tiny" id="sttHint">မြန်မာလို ပြောပါ — ပြီးလျှင် စာသားထုတ်ပေးမည်</div>
+          <div class="bars" id="sttBars"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="rowlabel"><b>မှတ်တမ်း</b><span id="sttLangTag">မြန်မာ · Whisper</span></div>
+        <div class="resultbox" id="sttText">—</div>
+        <div class="actions">
+          <button id="btnSttSpeak" class="btn primary">
+            <svg width="15" height="15" viewBox="0 0 18 18" fill="#fff"><path d="M5 3.2c0-.8.9-1.3 1.6-.9l8 4.8c.7.4.7 1.4 0 1.8l-8 4.8c-.7.4-1.6-.1-1.6-.9V3.2z"/></svg>
+            အဲဒါကို ဖတ်ပြမည်
+          </button>
+          <button id="btnSttCopy" class="btn soft">ကူးယူမည်</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ MY VOICE ============ -->
+    <section class="page" id="page-clone">
+      <div class="card">
+        <div class="rowlabel"><b>အသံနမူနာ ဖမ်းယူရန်</b><span>၈–၁၅ စက္ကန့်</span></div>
+        <div class="muted">
+          အောက်က စာကြောင်းကို ကိုယ်ပိုင်အသံနဲ့ ၈–၁၅ စက္ကန့်ခန့် ရှင်းရှင်းလင်းလင်း ဖတ်ပါ။
+          အက်ပ်က အသံအနိမ့်အမြင့် (F0) နဲ့ အသံအရောင် (spectral centroid) ကို တိုင်းပြီး
+          ရွေးထားတဲ့ Nara အသံကို ခင်ဗျားအသံနဲ့ တူအောင် ပြန်ပြင်ပေးပါမည်။
+        </div>
+        <div class="resultbox script">
+          မင်္ဂလာပါ။ ကျွန်တော့်နာမည်က … ဖြစ်ပါတယ်။ အခု ကျွန်တော် နေကောင်းပါတယ်။
+          ဒီအသံက ကျွန်တော့်ရဲ့ ကိုယ်ပိုင်အသံ ဖြစ်ပါတယ်။
+        </div>
+        <div class="orbwrap">
+          <button id="btnCloneRec" class="orb" aria-label="အသံနမူနာ ဖမ်းရန်">
+            <svg width="40" height="40" viewBox="0 0 46 46" fill="none"><rect x="16" y="5" width="14" height="24" rx="7" fill="#fff"/><path d="M9 22a14 14 0 0028 0M23 36v6" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg>
+          </button>
+          <div class="bars" id="cloneBars"></div>
+          <div class="tiny" id="cloneHint">နမူနာအသံ ဖမ်းရန် မိုက်ကို နှိပ်ပါ</div>
+        </div>
+        <div class="actions" id="cloneRecRow">
+          <button id="btnCloneStop" class="btn soft" disabled>ဖမ်းယူမှု ရပ်</button>
+          <button id="btnCloneCancel" class="btn soft" disabled>ပယ်</button>
+        </div>
+      </div>
+
+      <div class="card hidden" id="cloneBuildCard">
+        <div class="rowlabel"><b>အသံပုံစံ ဖန်တီးရန်</b><span>နမူနာအသံ ရပြီ</span></div>
+        <div class="row" style="gap:8px">
+          <input id="cloneName" class="btn" style="flex:1.3;text-align:left;font-weight:600;border-radius:16px;padding:12px 14px"
+                 placeholder="အသံအမည် (ဥပမာ ငါ့အသံ)" />
+          <select id="cloneBase" class="btn" style="flex:1;padding:12px 8px;border-radius:16px"></select>
+        </div>
+        <div class="actions">
+          <button id="btnCloneBuild" class="btn primary">အသံပုံစံ ဖန်တီးမည်</button>
+        </div>
+        <div class="status" id="cloneBuildStatus"></div>
+      </div>
+
+      <div class="card">
+        <div class="rowlabel"><b>ကျွန်တော့် အသံများ</b><span id="cloneCount"></span></div>
+        <div id="cloneList" class="muted">မရှိသေးပါ</div>
+      </div>
+
+      <div class="card hidden" id="tuneCard">
+        <div class="rowlabel"><b>ချိန်ညှိရန် — <span id="tuneName"></span></b><span>slider ဆွဲပါ</span></div>
+        <div class="slabel"><span>အသံအနိမ့်အမြင့် (semitones)</span><span id="vSemi">0.0</span></div>
+        <input id="sSemi" class="slider" type="range" min="-7" max="7" step="0.5" value="0" />
+        <div class="slabel"><span>အသံအရောင် (brightness dB)</span><span id="vBright">0.0</span></div>
+        <input id="sBright" class="slider" type="range" min="-6" max="6" step="0.5" value="0" />
+        <div class="slabel"><span>အမြန်နှုန်း (speed)</span><span id="vSpeed">1.00</span></div>
+        <input id="sSpeed" class="slider" type="range" min="0.8" max="1.3" step="0.02" value="1" />
+        <div class="actions">
+          <button id="btnTuneTest" class="btn soft">စမ်းဖတ်ပြမည်</button>
+          <button id="btnTuneSave" class="btn primary">သိမ်းမည်</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="sheetBg" class="sheetbg hidden"></div>
+
+<!-- ============ VOICE PICKER ============ -->
+<section id="sheetVoice" class="sheet hidden">
+  <div class="grab"></div>
+  <div class="shead">
+    <div>
+      <h2>အသံရွေးပါ</h2>
+      <div class="tiny">အပေါ်အောက် ရွှေ့ကြည့်ပါ — တစ်ခုရွေးပြီး “အတည်ပြုမည်” နှိပ်ပါ</div>
+    </div>
+    <button class="closebtn" data-close="sheetVoice" aria-label="ပိတ်">✕</button>
+  </div>
+  <div class="vlist" id="voiceList"></div>
+  <div class="sheetfoot">
+    <button id="btnVoiceCancel" class="btn soft">ပယ်ဖျက်</button>
+    <button id="btnVoiceConfirm" class="btn primary" disabled>အတည်ပြုမည်</button>
+  </div>
+</section>
+
+<section id="sheetModels" class="sheet hidden">
+  <div class="grab"></div>
+  <div class="shead">
+    <div><h2>မော်ဒယ်များ (offline)</h2><div class="tiny">တစ်ခါ ဒေါင်းလုဒ်လုပ်ပြီးရင် အင်တာနက်မလိုဘဲ သုံးနိုင်မည်</div></div>
+    <button class="closebtn" data-close="sheetModels" aria-label="ပိတ်">✕</button>
+  </div>
+  <div class="sbody" id="modelsBody"></div>
+</section>
+
+<section id="sheetSettings" class="sheet hidden">
+  <div class="grab"></div>
+  <div class="shead">
+    <div><h2>ဆက်တင်</h2></div>
+    <button class="closebtn" data-close="sheetSettings" aria-label="ပိတ်">✕</button>
+  </div>
+  <div class="sbody" id="settingsBody"></div>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

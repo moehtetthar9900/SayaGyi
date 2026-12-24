@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SayaGyi — UI Design Concepts</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0E1014; color: #E8ECF4; padding: 40px 28px 60px;
+    font-family: "Noto Sans Myanmar", "Myanmar Sangam MN", -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 28px; flex-wrap: wrap; }
+  h1 { font-size: 30px; font-weight: 800; letter-spacing: -.3px; }
+  h1 span { color: #7CC4FF; }
+  .sub { color: #8C97AD; font-size: 13.5px; margin-top: 6px; line-height: 1.8; }
+  .badge { font-size: 11.5px; color: #9FB0CC; border: 1px solid #2A3140; background: #151922; padding: 7px 12px; border-radius: 999px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #141821; border: 1px solid #232A36; border-radius: 22px; overflow: hidden; display: flex; flex-direction: column; }
+  .card a.shot { display: block; background: #0B0D12; }
+  .card img { display: block; width: 100%; height: auto; }
+  .meta { padding: 18px 20px 20px; }
+  .meta .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .meta h2 { font-size: 18px; font-weight: 700; }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 14px; height: 14px; border-radius: 50%; display: block; border: 1px solid rgba(255,255,255,.15); }
+  .tags { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+  .tags span { font-size: 11px; color: #A9B6CC; background: #1B212C; border: 1px solid #2A3140; padding: 4px 9px; border-radius: 8px; }
+  .meta p { font-size: 13px; color: #9AA7BD; line-height: 1.9; margin-top: 11px; }
+  .meta p b { color: #D6DEEC; font-weight: 600; }
+
+  .note { margin-top: 30px; background: #141821; border: 1px solid #232A36; border-radius: 18px; padding: 18px 22px; font-size: 13px; color: #9AA7BD; line-height: 1.95; }
+  .note b { color: #D6DEEC; }
+  .note code { background: #1B212C; border: 1px solid #2A3140; padding: 1px 6px; border-radius: 6px; font-size: 12px; color: #9CD0FF; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>SayaGyi <span>— UI Design Concepts</span></h1>
+        <div class="sub">လက်ရှိ app 3 tab (စာသားဖတ်ပြ · အသံမှတ်သား · ငါ့အသံ) အတွက် အသွင်အပြင် 4 မျိုး။<br>တစ်မျိုးစီမှာ screen 3 ခု ပြထားတယ် — ပုံကို click ရင် အပြည့်ကြည့်လို့ရတယ်။</div>
+      </div>
+      <div class="badge">4 concepts · 13 screens · 390×844 @1.5x</div>
+    </header>
+
+    <div class="grid">
+
+      <div class="card">
+        <a class="shot" href="ui-1-aurora.png" target="_blank"><img src="ui-1-aurora.png" alt="Aurora Glass"></a>
+        <div class="meta">
+          <div class="top"><h2>1 · Aurora Glass</h2>
+            <div class="dots"><i style="background:#7C5CFF"></i><i style="background:#4F8CFF"></i><i style="background:#22D3EE"></i><i style="background:#070A12"></i></div>
+          </div>
+          <div class="tags"><span>dark</span><span>glassmorphism</span><span>gradient orb</span><span>လက်ရှိပုံစံ အဆင့်မြှင့်</span></div>
+          <p>လက်ရှိ app ရဲ့ အမှောင်ပုံစံကို ဆက်ပြီး polish လုပ်ထားတာ။ <b>glass card + gradient orb mic + floating nav</b>။ ပြောင်းရလွယ်ဆုံး — CSS variable နဲ့ အရောင်/radius ပြောင်းရုံ။</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <a class="shot" href="ui-2-paper.png" target="_blank"><img src="ui-2-paper.png" alt="Paper &amp; Ink"></a>
+        <div class="meta">
+          <div class="top"><h2>2 · Paper &amp; Ink</h2>
+            <div class="dots"><i style="background:#F7F1E5"></i><i style="background:#241D15"></i><i style="background:#C2452B"></i><i style="background:#DCCFB8"></i></div>
+          </div>
+          <div class="tags"><span>light</span><span>editorial</span><span>serif Myanmar</span><span>စာဖတ်ရလွယ်</span></div>
+          <p>စာရွက်နဲ့ မင်အသွင်အပြင် — Noto Serif Myanmar ခေါင်းစဉ်၊ စာကြောင်းလိုင်းပါ textarea၊ အနီရောင် accent သေးသေး။ <b>နေရောင်အောက်မှာ ဖတ်ရလွယ်</b>၊ စာပေဆန်တဲ့ ခံစားချက်။</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <a class="shot" href="ui-3-soft.png" target="_blank"><img src="ui-3-soft.png" alt="Saya Soft"></a>
+        <div class="meta">
+          <div class="top"><h2>3 · Saya Soft</h2>
+            <div class="dots"><i style="background:#6C5CE7"></i><i style="background:#38BDF8"></i><i style="background:#FF8FB1"></i><i style="background:#F6F5FF"></i></div>
+          </div>
+          <div class="tags"><span>light</span><span>pastel</span><span>rounded</span><span>အသံရွေးသည့် sheet</span><span>app ထဲ တကယ်သုံးထား</span></div>
+          <p>ခလုတ်ကြီးများ၊ pill navigation၊ အသံကို နှိပ်လိုက်ရင် <b>အောက်ကနေ တက်လာတဲ့ ရွေးစရာစာရင်း (scroll + အတည်ပြုခလုတ်)</b> ပုံစံ။ <b>ဒီဟာကို app ထဲ ထည့်ပြီးသား</b> — ပုံ (၄) က voice picker sheet။</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <a class="shot" href="ui-4-lacquer.png" target="_blank"><img src="ui-4-lacquer.png" alt="Mandalay Lacquer"></a>
+        <div class="meta">
+          <div class="top"><h2>4 · Mandalay Lacquer</h2>
+            <div class="dots"><i style="background:#17110B"></i><i style="background:#D9A441"></i><i style="background:#F3D28C"></i><i style="background:#B23A2E"></i></div>
+          </div>
+          <div class="tags"><span>dark</span><span>gold</span><span>ornament</span><span>မြန်မာ့ရိုးရာ</span></div>
+          <p>မန္တလေးယွန်းထွေးအရောင် — ရွှေလိုင်းနဲ့ ပန်းချီမက်လုံးများ၊ စိန်ပုံသဏ္ဍာန် slider thumb၊ serif ရွှေစာလုံး။ <b>ထုတ်ကုန်တစ်ခုလို မှတ်မိလွယ်</b>တဲ့ ကိုယ်ပိုင်အသွင်အပြင်။</p>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="note">
+      <b>ဘယ်လိုသုံးမလဲ —</b> ဒီ folder ထဲက <code>*.html</code> ဖိုင်တွေက mockup ရင်းမြစ်ပါ (Chrome headless နဲ့ PNG ပြန်ရိုက်ထားတာ)။
+      concept တစ်ခုရွေးပြီး ပြောလိုက်ရင် အဲဒီ HTML/CSS ကို <code>app/assets/www/</code> ထဲက <code>index.html</code> + <code>style.css</code> နဲ့ အစားထိုးပြီး
+      <code>app.js</code> ရဲ့ element id တွေကို ချိတ်ပေးမယ် — engine/TTS/STT/clone ဘက် ဘာမှ မပြောင်းဘူး။ သို့မဟုတ် concept တွေကို ရောစပ်ချင်ရင် (ဥပမာ Aurora ရဲ့ orb + Paper ရဲ့ serif) ပြောပါ။
+    </div>
+  </div>
+</body>
+</html>

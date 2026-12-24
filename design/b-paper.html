@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<title>Paper &amp; Ink</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1298px; background: #E7DCC6; padding: 26px 32px 30px;
+    font-family: "Noto Sans Myanmar", "Myanmar Sangam MN", -apple-system, sans-serif;
+    color: #241D15; -webkit-font-smoothing: antialiased;
+  }
+  .strip { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 18px; }
+  .strip .name { display: flex; align-items: baseline; gap: 12px; }
+  .strip h1 { font-size: 20px; font-weight: 700; font-family: "Noto Serif Myanmar", Georgia, serif; }
+  .strip span { font-size: 12px; color: #7C6B54; letter-spacing: 1.2px; text-transform: uppercase; }
+  .pal { display: flex; gap: 8px; }
+  .pal i { width: 16px; height: 16px; border-radius: 50%; display: block; border: 1px solid rgba(0,0,0,.18); }
+
+  .row { display: flex; gap: 32px; }
+  .phone {
+    width: 390px; height: 844px; border-radius: 46px; position: relative; overflow: hidden;
+    background: #F7F1E5; border: 1px solid #D6C8AE;
+    box-shadow: 0 34px 70px rgba(70,52,24,.28), inset 0 0 0 5px #FBF7EE;
+  }
+  .paper { position: absolute; inset: 0; background-image: radial-gradient(rgba(120,96,60,.055) 1px, transparent 1px); background-size: 5px 5px; pointer-events: none; }
+  .screen { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; padding: 0 22px; }
+  .status { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font-size: 13px; font-weight: 700; color: #241D15; }
+  .status .icons { display: flex; gap: 5px; align-items: center; }
+
+  .top { display: flex; align-items: center; gap: 11px; margin-top: 4px; }
+  .mark { width: 38px; height: 38px; border-radius: 50%; background: #C2452B; display: grid; place-items: center; color: #FFF7EA; font-family: "Noto Serif Myanmar", serif; font-weight: 700; font-size: 16px; box-shadow: 0 4px 0 #8E2F1C; }
+  .brand { flex: 1; }
+  .brand b { font-family: "Noto Serif Myanmar", Georgia, serif; font-size: 20px; font-weight: 700; display: block; line-height: 1.25; letter-spacing: .2px; }
+  .brand small { font-size: 10px; color: #8A7A62; letter-spacing: .6px; display: block; margin-top: 1px; }
+  .icobtn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #CDBFA6; display: grid; place-items: center; color: #5A4C3A; }
+
+  .tabs { margin-top: 14px; display: flex; border-bottom: 1px solid #DCCFB8; }
+  .tabs div { flex: 1; text-align: center; padding: 8px 0 11px; font-size: 12.5px; color: #8A7A62; position: relative; font-weight: 500; }
+  .tabs .on { color: #241D15; font-weight: 700; }
+  .tabs .on::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: -1px; height: 2.5px; background: #C2452B; border-radius: 2px; }
+
+  .section { margin-top: 14px; }
+  .kicker { font-size: 10px; letter-spacing: 1.6px; color: #A08F74; text-transform: uppercase; margin-bottom: 6px; }
+  .h2 { font-family: "Noto Serif Myanmar", Georgia, serif; font-size: 19px; font-weight: 700; line-height: 1.55; }
+  .h2 em { font-style: normal; color: #C2452B; }
+
+  .ruled { margin-top: 10px; border: 1px solid #DCCFB8; border-radius: 14px; background: #FFFCF4; padding: 4px 14px; min-height: 108px;
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 31px, #EDE3CF 31px, #EDE3CF 32px); background-position: 0 12px; }
+  .ruled .ph { font-size: 14.5px; line-height: 32px; color: #9B8B72; }
+  .caret { display: inline-block; width: 1.5px; height: 17px; background: #C2452B; vertical-align: -3px; margin-left: 2px; }
+
+  .voices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; }
+  .voice { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 12px; border: 1px solid #DCCFB8; background: #FFFCF4; }
+  .voice .rad { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #B9A98C; flex: none; display: grid; place-items: center; }
+  .voice b { display: block; font-size: 12px; font-weight: 700; line-height: 1.4; }
+  .voice small { display: block; font-size: 9.5px; color: #8A7A62; line-height: 1.4; }
+  .voice.on { border-color: #C2452B; background: #FDF1E9; }
+  .voice.on .rad { border-color: #C2452B; }
+  .voice.on .rad::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #C2452B; }
+  .voice.on b { color: #A33620; }
+
+  .actions { display: flex; gap: 9px; margin-top: 12px; }
+  .btn { flex: 1; height: 52px; border-radius: 12px; background: #241D15; color: #FFF8EC; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 15px; font-weight: 700; box-shadow: 0 5px 0 #0E0A06; }
+  .btn-stop { width: 52px; height: 52px; border-radius: 12px; border: 1.5px solid #241D15; display: grid; place-items: center; color: #241D15; background: transparent; }
+
+  .wave { display: flex; align-items: center; gap: 3px; height: 28px; margin-top: 13px; }
+  .wave i { flex: 1; background: #C2452B; border-radius: 2px; display: block; opacity: .9; }
+  .wmeta { display: flex; justify-content: space-between; font-size: 10px; color: #8A7A62; margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+  .list { margin-top: 12px; border-top: 1px solid #DCCFB8; }
+  .item { display: flex; align-items: center; gap: 11px; padding: 9px 2px; border-bottom: 1px solid #E6DAC4; }
+  .item .no { font-family: "Noto Serif Myanmar", Georgia, serif; font-size: 13px; color: #C2452B; width: 18px; flex: none; }
+  .item p { flex: 1; font-size: 12.5px; color: #3B3022; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .go { color: #A08F74; }
+
+  .nav { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; background: #F7F1E5; border-top: 1px solid #DCCFB8; display: flex; align-items: flex-start; justify-content: space-around; padding-top: 11px; z-index: 5; }
+  .nav div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9.5px; color: #94846C; width: 92px; position: relative; }
+  .nav .on { color: #241D15; font-weight: 700; }
+  .nav .on::before { content: ""; position: absolute; top: -12px; width: 22px; height: 2.5px; border-radius: 2px; background: #C2452B; }
+  .spacer { flex: 1; }
+
+  /* STT */
+  .micwrap { margin-top: 16px; display: flex; flex-direction: column; align-items: center; }
+  .mic { width: 132px; height: 132px; border-radius: 50%; position: relative; display: grid; place-items: center; background: #FFFCF4; border: 1.5px solid #241D15; box-shadow: 0 0 0 10px #F7F1E5, 0 0 0 11px #D9CCB4, 0 0 0 22px #F7F1E5, 0 0 0 23px #E6DAC4; margin: 12px 0 22px; color: #241D15; }
+  .mic::after { content: ""; position: absolute; inset: -1.5px; border-radius: 50%; background: conic-gradient(from 210deg, #C2452B 0deg, #C2452B 120deg, transparent 120deg); mask: radial-gradient(circle, transparent 63%, #000 64%, #000 66%, transparent 67%); }
+  .mic .dot { position: absolute; right: -4px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: #C2452B; }
+  .state { font-family: "Noto Serif Myanmar", Georgia, serif; font-size: 17px; font-weight: 700; }
+  .state-sub { font-size: 10.5px; color: #8A7A62; margin-top: 3px; }
+  .timer { font-family: "Noto Serif Myanmar", Georgia, serif; font-size: 34px; font-weight: 700; line-height: 1.3; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .timer small { font-family: "Noto Sans Myanmar", sans-serif; font-size: 11px; font-weight: 500; color: #8A7A62; margin-left: 4px; }
+
+  .transbox { margin-top: 14px; border: 1px solid #DCCFB8; border-radius: 14px; background: #FFFCF4; padding: 11px 14px 13px; }
+  .transbox .thead { display: flex; justify-content: space-between; align-items: center; font-size: 10px; letter-spacing: 1.4px; color: #A08F74; text-transform: uppercase; }
+  .transbox .thead span { color: #C2452B; letter-spacing: 0; font-size: 10.5px; text-transform: none; }
+  .ttext { font-size: 15.5px; line-height: 2.05; margin-top: 5px; color: #241D15; }
+  .ttext u { text-decoration: none; background: linear-gradient(transparent 68%, #F3C9A8 68%); }
+  .conf { display: flex; align-items: center; gap: 9px; margin-top: 8px; }
+  .conf .bar { flex: 1; height: 3px; background: #E6DAC4; }
+  .conf .bar i { display: block; height: 100%; width: 96%; background: #C2452B; }
+  .conf span { font-size: 10px; color: #8A7A62; }
+  .langs { display: flex; gap: 18px; margin-top: 13px; padding: 0 2px; }
+  .langs div { font-size: 12px; color: #8A7A62; padding-bottom: 5px; border-bottom: 1.5px solid transparent; }
+  .langs .on { color: #241D15; font-weight: 700; border-color: #C2452B; }
+
+  /* My Voice */
+  .dialbox { margin-top: 12px; display: flex; align-items: center; gap: 16px; border: 1px solid #DCCFB8; border-radius: 16px; background: #FFFCF4; padding: 13px 15px; }
+  .dial { width: 104px; height: 104px; border-radius: 50%; flex: none; position: relative; display: grid; place-items: center; background: conic-gradient(#C2452B 0deg, #C2452B 222deg, #E9DEC8 222deg 360deg); }
+  .dial::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #FFFCF4; }
+  .dial .in { position: relative; text-align: center; }
+  .dial .in b { font-family: "Noto Serif Myanmar", Georgia, serif; font-size: 22px; font-weight: 700; display: block; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .dial .in small { font-size: 8.5px; color: #8A7A62; display: block; }
+  .dialinfo b { font-family: "Noto Serif Myanmar", Georgia, serif; font-size: 14px; display: block; line-height: 1.6; }
+  .dialinfo p { font-size: 11px; color: #8A7A62; line-height: 1.8; margin-top: 2px; }
+  .dialinfo .rec { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #C2452B; margin-top: 5px; }
+  .dialinfo .rec i { width: 6px; height: 6px; border-radius: 50%; background: #C2452B; display: block; }
+
+  .sliders { margin-top: 12px; border: 1px solid #DCCFB8; border-radius: 16px; background: #FFFCF4; padding: 6px 15px 12px; }
+  .sl { padding: 8px 0 2px; }
+  .sl .srow { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+  .sl .srow b { font-size: 12px; font-weight: 600; color: #3B3022; }
+  .sl .srow span { font-size: 10.5px; color: #C2452B; font-variant-numeric: tabular-nums; }
+  .track { height: 2px; background: #E2D5BD; position: relative; margin: 0 2px; }
+  .track i { position: absolute; left: 0; top: 0; bottom: 0; background: #241D15; }
+  .track u { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #C2452B; box-shadow: 0 0 0 3px #FFFCF4, 0 0 0 4px #C2452B; }
+  .ghost { margin-top: 11px; height: 44px; border-radius: 12px; border: 1.5px solid #241D15; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #241D15; }
+
+  .savedrow { display: flex; gap: 8px; margin-top: 8px; }
+  .sp { padding: 7px 12px 8px; border: 1px solid #DCCFB8; border-radius: 10px; font-size: 11px; color: #5A4C3A; background: #FFFCF4; }
+  .sp.on { border-color: #241D15; color: #241D15; font-weight: 700; background: #FFFCF4; }
+  .privacy { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; color: #8A7A62; margin-top: 11px; }
+</style>
+</head>
+<body>
+  <div class="strip">
+    <div class="name"><h1>Paper &amp; Ink</h1><span>light · editorial · serif</span></div>
+    <div class="pal"><i style="background:#F7F1E5"></i><i style="background:#241D15"></i><i style="background:#C2452B"></i><i style="background:#DCCFB8"></i></div>
+  </div>
+  <div class="row">
+
+    <!-- TTS -->
+    <div class="phone">
+      <div class="paper"></div>
+      <div class="screen">
+        <div class="status"><span>9:41</span><span class="icons">
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="#241D15"><rect x="0" y="7" width="2.6" height="4" rx=".8"/><rect x="4" y="5" width="2.6" height="6" rx=".8"/><rect x="8" y="2.5" width="2.6" height="8.5" rx=".8"/><rect x="12" y="0" width="2.6" height="11" rx=".8"/></svg>
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M1 4.2C3.8 1.4 11.2 1.4 14 4.2M3.4 6.6c2.2-2 6-2 8.2 0M5.8 9c1-.9 2.4-.9 3.4 0" stroke="#241D15" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x=".7" y=".7" width="18" height="9.6" rx="2.8" stroke="#241D15" stroke-opacity=".5" stroke-width="1.1"/><rect x="2.4" y="2.4" width="12" height="6.2" rx="1.6" fill="#241D15"/><path d="M20.2 4v3c1-.3 1.4-.8 1.4-1.5S21.2 4.3 20.2 4z" fill="#241D15" fill-opacity=".6"/></svg>
+        </span></div>
+
+        <div class="top">
+          <div class="mark">သ</div>
+          <div class="brand"><b>SayaGyi</b><small>မြန်မာအသံ — စက်တွင်းမှာ လုံးဝ offline</small></div>
+          <div class="icobtn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6V8l2.2 1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+          <div class="icobtn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+        </div>
+
+        <div class="tabs"><div class="on">စာသားဖတ်ပြ</div><div>အသံမှတ်သား</div><div>ငါ့အသံ</div></div>
+
+        <div class="section">
+          <div class="kicker">စာသားဖတ်ပြ</div>
+          <div class="h2">ရေးထားတဲ့စာကို <em>အသံ</em> ဖတ်ပြပါ</div>
+          <div class="ruled"><div class="ph">ဖတ်ပြေစေချင်တဲ့ မြန်မာစာသားကို ဒီမှာ ရေးပါ…<span class="caret"></span></div></div>
+
+          <div class="voices">
+            <div class="voice on"><span class="rad"></span><div><b>Shoon</b><small>နူးညံ့ · အမျိုးသမီး</small></div></div>
+            <div class="voice"><span class="rad"></span><div><b>Thazin</b><small>ကြည်လင် · အမျိုးသမီး</small></div></div>
+            <div class="voice"><span class="rad"></span><div><b>Ko Banyar</b><small>ရင့်ကျက် · အမျိုးသား</small></div></div>
+            <div class="voice"><span class="rad"></span><div><b>Htet Myat</b><small>ပြတ်သား · အမျိုးသား</small></div></div>
+          </div>
+
+          <div class="actions">
+            <div class="btn"><svg width="16" height="16" viewBox="0 0 18 18" fill="#FFF8EC"><path d="M5 3.2c0-.8.9-1.3 1.6-.9l8 4.8c.7.4.7 1.4 0 1.8l-8 4.8c-.7.4-1.6-.1-1.6-.9V3.2z"/></svg>ဖတ်ပြမည်</div>
+            <div class="btn-stop"><svg width="14" height="14" viewBox="0 0 15 15"><rect x="1.5" y="1.5" width="12" height="12" rx="2" fill="#241D15"/></svg></div>
+          </div>
+
+          <div class="wave">
+            <i style="height:26%"></i><i style="height:52%"></i><i style="height:38%"></i><i style="height:78%"></i><i style="height:58%"></i><i style="height:96%"></i><i style="height:44%"></i><i style="height:70%"></i><i style="height:32%"></i><i style="height:86%"></i><i style="height:56%"></i><i style="height:100%"></i><i style="height:42%"></i><i style="height:74%"></i><i style="height:34%"></i><i style="height:64%"></i><i style="height:90%"></i><i style="height:48%"></i><i style="height:70%"></i><i style="height:28%"></i><i style="height:58%"></i><i style="height:82%"></i><i style="height:44%"></i><i style="height:66%"></i><i style="height:36%"></i><i style="height:76%"></i><i style="height:50%"></i><i style="height:88%"></i><i style="height:40%"></i><i style="height:62%"></i><i style="height:30%"></i><i style="height:54%"></i>
+          </div>
+          <div class="wmeta"><span>Nara Mini v1 · Shoon</span><span>00:03 / 00:08</span></div>
+
+          <div class="list">
+            <div class="item"><span class="no">၁</span><p>မင်္ဂလာပါ။ ဒီနေ့ ရာသီဥတု သာယာတယ်။</p><span class="go">→</span></div>
+            <div class="item"><span class="no">၂</span><p>ကျွန်တော် မြန်မာစကား ပြောတတ်ပါတယ်။</p><span class="go">→</span></div>
+          </div>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="nav">
+          <div class="on"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 4h10M4 9h10M4 14h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>စာသားဖတ်ပြ</div>
+          <div><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="6.5" y="2" width="5" height="8.5" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.8 8.6a5.2 5.2 0 0010.4 0M9 13.8V16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>အသံမှတ်သား</div>
+          <div><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="6.2" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 15c.8-2.8 3-4.3 5.8-4.3s5 1.5 5.8 4.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>ငါ့အသံ</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STT -->
+    <div class="phone">
+      <div class="paper"></div>
+      <div class="screen">
+        <div class="status"><span>9:41</span><span class="icons">
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="#241D15"><rect x="0" y="7" width="2.6" height="4" rx=".8"/><rect x="4" y="5" width="2.6" height="6" rx=".8"/><rect x="8" y="2.5" width="2.6" height="8.5" rx=".8"/><rect x="12" y="0" width="2.6" height="11" rx=".8"/></svg>
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M1 4.2C3.8 1.4 11.2 1.4 14 4.2M3.4 6.6c2.2-2 6-2 8.2 0M5.8 9c1-.9 2.4-.9 3.4 0" stroke="#241D15" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x=".7" y=".7" width="18" height="9.6" rx="2.8" stroke="#241D15" stroke-opacity=".5" stroke-width="1.1"/><rect x="2.4" y="2.4" width="12" height="6.2" rx="1.6" fill="#241D15"/><path d="M20.2 4v3c1-.3 1.4-.8 1.4-1.5S21.2 4.3 20.2 4z" fill="#241D15" fill-opacity=".6"/></svg>
+        </span></div>
+
+        <div class="top">
+          <div class="mark">သ</div>
+          <div class="brand"><b>SayaGyi</b><small>မြန်မာအသံ — စက်တွင်းမှာ လုံးဝ offline</small></div>
+          <div class="icobtn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6V8l2.2 1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+          <div class="icobtn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+        </div>
+
+        <div class="tabs"><div>စာသားဖတ်ပြ</div><div class="on">အသံမှတ်သား</div><div>ငါ့အသံ</div></div>
+
+        <div class="micwrap">
+          <div class="mic"><span class="dot"></span>
+            <svg width="40" height="40" viewBox="0 0 46 46" fill="none"><rect x="16" y="5" width="14" height="24" rx="7" fill="#241D15"/><path d="M9 22a14 14 0 0028 0M23 36v6" stroke="#241D15" stroke-width="3" stroke-linecap="round"/></svg>
+          </div>
+          <div class="state">နားထောင်နေသည်…</div>
+          <div class="state-sub">မြန်မာဘာသာ · Whisper small · စက်တွင်းမှာ</div>
+          <div class="timer">00:04<small>s</small></div>
+        </div>
+
+        <div class="transbox">
+          <div class="thead"><span>မှတ်တမ်း</span><span>ကူးယူမည်</span></div>
+          <div class="ttext">မင်္ဂလာပါ။ ဒီနေ့ ရာသီဥတု <u>သာယာတယ်</u>။</div>
+          <div class="conf"><div class="bar"><i></i></div><span>96% ယုံကြည်မှု</span></div>
+        </div>
+
+        <div class="langs"><div class="on">မြန်မာ</div><div>English</div><div>Auto</div></div>
+
+        <div class="actions">
+          <div class="btn"><svg width="13" height="13" viewBox="0 0 15 15"><rect x="1.5" y="1.5" width="12" height="12" rx="2" fill="#FFF8EC"/></svg>ရပ်မည်</div>
+          <div class="btn-stop"><svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M9 2.6v5.2M6.4 5.2L9 2.6l2.6 2.6" stroke="#241D15" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.2 9.4v3.2c0 1.2 1 2.2 2.2 2.2h7.2c1.2 0 2.2-1 2.2-2.2V9.4" stroke="#241D15" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="nav">
+          <div><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 4h10M4 9h10M4 14h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>စာသားဖတ်ပြ</div>
+          <div class="on"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="6.5" y="2" width="5" height="8.5" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.8 8.6a5.2 5.2 0 0010.4 0M9 13.8V16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>အသံမှတ်သား</div>
+          <div><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="6.2" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 15c.8-2.8 3-4.3 5.8-4.3s5 1.5 5.8 4.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>ငါ့အသံ</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- My Voice -->
+    <div class="phone">
+      <div class="paper"></div>
+      <div class="screen">
+        <div class="status"><span>9:41</span><span class="icons">
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="#241D15"><rect x="0" y="7" width="2.6" height="4" rx=".8"/><rect x="4" y="5" width="2.6" height="6" rx=".8"/><rect x="8" y="2.5" width="2.6" height="8.5" rx=".8"/><rect x="12" y="0" width="2.6" height="11" rx=".8"/></svg>
+          <svg width="15" height="11" viewBox="0 0 15 11" fill="none"><path d="M1 4.2C3.8 1.4 11.2 1.4 14 4.2M3.4 6.6c2.2-2 6-2 8.2 0M5.8 9c1-.9 2.4-.9 3.4 0" stroke="#241D15" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <svg width="22" height="11" viewBox="0 0 22 11" fill="none"><rect x=".7" y=".7" width="18" height="9.6" rx="2.8" stroke="#241D15" stroke-opacity=".5" stroke-width="1.1"/><rect x="2.4" y="2.4" width="12" height="6.2" rx="1.6" fill="#241D15"/><path d="M20.2 4v3c1-.3 1.4-.8 1.4-1.5S21.2 4.3 20.2 4z" fill="#241D15" fill-opacity=".6"/></svg>
+        </span></div>
+
+        <div class="top">
+          <div class="mark">သ</div>
+          <div class="brand"><b>SayaGyi</b><small>မြန်မာအသံ — စက်တွင်းမှာ လုံးဝ offline</small></div>
+          <div class="icobtn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6V8l2.2 1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+          <div class="icobtn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+        </div>
+
+        <div class="tabs"><div>စာသားဖတ်ပြ</div><div>အသံမှတ်သား</div><div class="on">ငါ့အသံ</div></div>
+
+        <div class="section">
+          <div class="kicker">ငါ့အသံ</div>
+          <div class="h2">ကိုယ့်အသံနဲ့ <em>ဖတ်ပြ</em> စေပါ</div>
+
+          <div class="dialbox">
+            <div class="dial"><div class="in"><b>00:09</b><small>စက္ကန့်</small></div></div>
+            <div class="dialinfo">
+              <b>အသံနမူနာ ဖမ်းယူနေသည်</b>
+              <p>၈–၁၅ စက္ကန့် ပုံမှန်အသံနဲ့ ဖတ်ပါ။<br>ဆူညံသံမရှိတဲ့ နေရာမှာ ဖမ်းပါ။</p>
+              <div class="rec"><i></i>ဖမ်းယူနေသည် · ရပ်မည်</div>
+            </div>
+          </div>
+
+          <div class="sliders">
+            <div class="sl">
+              <div class="srow"><b>အသံအနိမ့်အမြင့်</b><span>−7.0 st</span></div>
+              <div class="track"><i style="width:26%"></i><u style="left:26%"></u></div>
+            </div>
+            <div class="sl">
+              <div class="srow"><b>အသံအရောင်</b><span>+5.0 dB</span></div>
+              <div class="track"><i style="width:72%"></i><u style="left:72%"></u></div>
+            </div>
+            <div class="sl">
+              <div class="srow"><b>အမြန်နှုန်း</b><span>1.05×</span></div>
+              <div class="track"><i style="width:55%"></i><u style="left:55%"></u></div>
+            </div>
+          </div>
+
+          <div class="ghost"><svg width="14" height="14" viewBox="0 0 18 18" fill="#241D15"><path d="M5 3.2c0-.8.9-1.3 1.6-.9l8 4.8c.7.4.7 1.4 0 1.8l-8 4.8c-.7.4-1.6-.1-1.6-.9V3.2z"/></svg>စမ်းသပ်ဖတ်ပြမည်</div>
+          <div class="privacy">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><rect x="2" y="5" width="8" height="6" rx="1.6" stroke="#8A7A62" stroke-width="1.2"/><path d="M4 5V3.8a2 2 0 014 0V5" stroke="#8A7A62" stroke-width="1.2"/></svg>
+            အသံနမူနာက စက်ထဲမှာပဲ သိမ်းထားမည် — တစ်နေရာကိုမှ မပို့ပါ
+          </div>
+          <div class="kicker" style="margin-top:15px">သိမ်းထားသော အသံပုံစံများ</div>
+          <div class="savedrow"><span class="sp on">My Voice 01 · လက်ရှိ</span><span class="sp">+ အသစ်ဖန်တီး</span></div>
+        </div>
+
+        <div class="spacer"></div>
+        <div class="nav">
+          <div><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 4h10M4 9h10M4 14h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>စာသားဖတ်ပြ</div>
+          <div><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="6.5" y="2" width="5" height="8.5" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.8 8.6a5.2 5.2 0 0010.4 0M9 13.8V16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>အသံမှတ်သား</div>
+          <div class="on"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="6.2" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M3.2 15c.8-2.8 3-4.3 5.8-4.3s5 1.5 5.8 4.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>ငါ့အသံ</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>
