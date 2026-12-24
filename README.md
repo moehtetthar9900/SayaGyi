@@ -133,3 +133,21 @@ Concept တစ်ခုကို ရွေးပြီး `app/assets/www/index.
 - ဖတ်နေစဉ် pill က **■ ရပ်မည်** (violet fill + pulse) ဖြစ်လာပြီး ထပ်နှိပ်ရင် ရပ်သည်; ဖတ်ပြီးရင် TTS `done`/`idle` event နဲ့ အလိုအလျောက် ပြန်ပြောင်းသည်။
 - preview နှိပ်ရုံနဲ့ row ရွေးမှု (radio) မပြောင်းဘူး; အခြား row ကို ရွေးလိုက်ရင် / sheet ပိတ်ရင် / အတည်ပြုရင် preview ရပ်သွားတယ်။ မော်ဒယ် မထည့်ရသေးတဲ့ row မှာ pill မပြဘူး။
 - Device test (emulator API 36): Shoon preview ✓ (chunk 1 ခု) · TestVoice clone preview ✓ (chunk 2 ခု) · ထပ်နှိပ်၍ ရပ် ✓ (status cleared) · row ရွေးလျှင် preview ရပ် ✓ · label auto-reset ✓။ Screenshot: `screenshot-voice-picker-preview.png`.
+
+## v1.3 — VIP အသံ engine (OpenVoice V2) · အောက်ခြေ nav bar · hold-to-record STT
+
+**VIP အသံ ၂၄ ခု** — `MHT-Movie-Recap-Studio` (private) ထဲက CPU VIP engine ကို SayaGyi ထဲ ထည့်ထားသည်။
+- Model ဖိုင်များ APK assets ထဲ bundle ထားသည် (`app/assets/vip/`): `converter.onnx` 31.2 MB (OpenVoice V2 tone-colour converter, INT8), `ref_encoder.onnx` 0.8 MB, `profiles.json` 124 KB (24 profiles × 256-float embedding)။ ပထမဆုံးအသုံးပြုချိန် `filesDir/vip/` သို့ copy လုပ်သည် (32 MB)။
+- Pipeline (`VipEngine.java`): Nara base (Shoon 13 · Ko Banyar 11) → 24 kHz → 22.05 kHz resample → magnitude STFT (n_fft 1024, hop 256, pad 384) → `ref_encoder` (spec → 256-float speaker embedding) → `converter` (spec + noise + src_se + tgt_se → wav) → 22.05 kHz AudioTrack။ `cpu-vip/dsp.mjs` ကို Java port (FFT, xorshift32 Box-Muller noise seed 297 ပါ တူသည်)။
+- Voice picker ထဲ "VIP အသံများ — OpenVoice V2 (24 ခု)" section (VIP badge, ▶ နားထောင်ကြည့် preview, radio/confirm)။ VIP တစ်ခုကို သုံးရန် ၎င်း၏ base အသံ (Shoon သို့မဟုတ် Ko Banyar) မော်ဒယ် ထည့်ထားရသည်။
+- Device test (emulator API 35, arm64): `vip-eaindra-lay` render 3.37 s vs Shoon base 3.38 s (စာသားတူ) — F0 median 254 → 202.5 Hz, spectral centroid 693 → 552 Hz (အသံအရောင် တကယ်ပြောင်း) ✓ · `speakWithVoice('vip-hla-gyi')` events `loading:vip → speaking → playing → done:2 → idle` ✓ · chunk 0.5 s + convert 1.2–1.8 s (emulator CPU) ✓ · picker ရွေး/အတည်ပြု → `ttsVoice=vip-hla-gyi` save ✓ · preview pill ✓။
+
+**UI — အောက်ခြေ nav bar (concept 3 အတိုင်း)** — အပေါ်က tab pill များအစား အောက်မှာ မျောနေသော white pill bar (icon + label ၃ ခု: စာသားဖတ်ပြ / အသံမှတ်သား / ငါ့အသံ)။ Status/navigation bar ကို အလင်းရောင် (`#F6F5FF`) ပြောင်းထားသည်။
+
+**STT — press & hold** — မိုက်ကို **ဖိထားစဉ်** အသံသွင်းပြီး **လွှတ်လိုက်ရင်** ရပ်ကာ စာသားထုတ်သည် (`pointerdown` → `startListening`, `pointerup/pointercancel` → `stopListening`)။ ဖိထားနေစဉ် silence auto-stop မလုပ်တော့ဘဲ ၂၈ စက္ကန့်အထိ ဖမ်းနိုင်သည် (မပြောရင် ၉ စက္ကန့်မှာ ရပ်)။
+- Settings ထဲ ASR ဘာသာစကား ရွေးနိုင်သည် — `my` (default) / `en` / `auto`။
+
+**STT အရည်အသွေး — ရိုးသားစွာ** — `vip-eaindra-lay.flac` (မြန်မာအသံ ၇.၆ စက္ကန့်, ၁၆ kHz PCM) ကို `asrPcm()` ဖြင့် စမ်းသည် — Whisper small q5_1 က စာသား **ထုတ်သည်** (emulator ပေါ် ၁၅–၁၈ စက္ကန့်)၊ ဒါပေမယ့် မြန်မာစာလုံးအစား **ဒေဝနာဂရီ (हिन्दी) ဖြင့် အသံထွက်လိုက်ဖက်ရေးထားသည်** ("मिंक्लावाश्य, मोट्टा ता मुवी रिका...")။ မြန်မာစာလုံးဖြင့် ရေးရန် initial_prompt ("မြန်မာစာဖြင့်သာ ရေးပါ။") ထည့်စမ်းသော်လည်း မပြောင်းဘဲ နှေးသွားသည် (၃၉ စက္ကန့်) → ဖယ်ထားသည်။ `ggml-large-v3-turbo-q5_0.bin` (574 MB) ကို ဤ whisper.cpp build ပေါ် စမ်းကြည့်တော့ အဓိပ္ပာယ်မရသော စာသား (Balinese/Ethiopic/Korean ရောထွေး) ထွက်လာသည် → catalog ထဲ မထည့်ထားပါ။
+**နိဂုံး** — STT pipeline (မိုက် → PCM → whisper → text → UI) အလုပ်လုပ်သည်။ မြန်မာစာလုံး တိကျမှုအတွက် Whisper large-v3 (full) သို့မဟုတ် မြန်မာ fine-tuned ASR model လိုအပ်သည် — နောက်ထပ် လုပ်ရမည့်အလုပ်။
+
+**Hold-to-record UI test (emulator)** — simulated `pointerdown` → `recording` events (level) → `pointerup` → `empty:အသံ မကြားပါ` (emulator မိုက် အသံမရှိ)၊ state/hint/rec class များ မှန်ကန်စွာ ပြောင်း ✓။ Screenshot: `screenshot-stt-hold.png`, `screenshot-tts-vip.png`, `screenshot-voice-picker-vip.png`။

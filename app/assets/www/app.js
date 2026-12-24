@@ -9,6 +9,28 @@
     { id: 'htet-myat', name: 'Htet Myat', tag: 'အမျိုးသားအသံ', desc: 'ပြတ်သားရွှင်လန်း · အမျိုးသားအသံ', grad: 'linear-gradient(140deg,#34D399,#10B981)', letter: 'H' },
   ];
   const CLONE_GRAD = 'linear-gradient(140deg,#FF8FB1,#FF5C8A)';
+  const VIP_NAMES = {
+    'vip-eaindra-lay': 'Eaindra Lay', 'vip-hla-gyi': 'Hla Gyi', 'vip-hnin-lay': 'Hnin Lay', 'vip-htet-gyi': 'Htet Gyi',
+    'vip-kar-kar': 'Kar Kar', 'vip-khin-lay': 'Khin Lay', 'vip-kyaw-kyaw': 'Kyaw Kyaw', 'vip-lwin-lwin': 'Lwin Lwin',
+    'vip-maung-maung': 'Maung Maung', 'vip-meelay': 'MeeLay', 'vip-nadi-lay': 'Nadi Lay', 'vip-nandar-lay': 'Nandar Lay',
+    'vip-nyi-nyi': 'Nyi Nyi', 'vip-paing-paing': 'Paing Paing', 'vip-sein-gyi': 'Sein Gyi', 'vip-shoon-lay': 'Shoon Lay',
+    'vip-thandar-lay': 'Thandar Lay', 'vip-thar-lay': 'Thar Lay', 'vip-thazin-lay': 'Thazin Lay', 'vip-theint-lay': 'Theint Lay',
+    'vip-thiri-lay': 'Thiri Lay', 'vip-yoon-lay': 'Yoon Lay', 'vip-zaw-nyein': 'Zaw Nyein', 'vip-zaw-zaw': 'Zaw Zaw',
+  };
+  const VIP_GRADS = ['linear-gradient(140deg,#FF8FB1,#FF5C8A)', 'linear-gradient(140deg,#7DD3FC,#38BDF8)', 'linear-gradient(140deg,#A78BFA,#7C5CFF)', 'linear-gradient(140deg,#34D399,#10B981)', 'linear-gradient(140deg,#FBBF24,#F59E0B)'];
+  function isVip(id) { return String(id || '').indexOf('vip-') === 0; }
+  function vipInfo(id) {
+    const i = vipVoices.findIndex((v) => v.id === id);
+    const v = vipVoices[i] || { id, baseVoice: 'shoon' };
+    const name = VIP_NAMES[id] || id;
+    const base = voiceById(v.baseVoice);
+    return { id, name, baseVoice: v.baseVoice, baseName: base.name, grad: VIP_GRADS[(i < 0 ? 0 : i) % VIP_GRADS.length], letter: (name || 'V').trim().charAt(0).toUpperCase() };
+  }
+  function voiceInfo(id) {
+    if (isVip(id)) return vipInfo(id);
+    const v = voiceById(id);
+    return { id: v.id, name: v.name, desc: v.desc, grad: v.grad, letter: v.letter, baseVoice: v.id, baseName: v.name };
+  }
   function voiceById(id) { return VOICES.find((v) => v.id === id) || VOICES[0]; }
   const SAMPLES = [
     'မင်္ဂလာပါ။ ဒီနေ့ ရာသီဥတု သာယာပါတယ်။',
@@ -19,6 +41,7 @@
   let cfg = {};
   let models = [];
   let clones = [];
+  let vipVoices = [];
   let activeClone = null;
   let voice = 'shoon';
   let tab = 'tts';
@@ -49,6 +72,7 @@
   function boot() {
     cfg = JSON.parse(B.getConfig());
     voice = cfg.ttsVoice || 'shoon';
+    try { vipVoices = JSON.parse(B.listVipVoices() || '[]'); } catch (e) { vipVoices = []; }
     refreshModels();
     refreshClones();
     renderSamples();
@@ -100,15 +124,18 @@
       nm.textContent = activeClone.name;
       sub.textContent = 'ငါ့အသံပုံစံ · ' + base.name + ' မှ ချိန်ညှိထား';
     } else {
-      const v = voiceById(voice);
+      const v = voiceInfo(voice);
       av.textContent = v.letter;
       av.style.background = v.grad;
       nm.textContent = v.name;
-      sub.textContent = v.desc;
+      sub.textContent = isVip(voice) ? ('VIP · OpenVoice V2 · ' + v.baseName) : v.desc;
     }
     const hint = $('ttsModeHint');
     if (activeClone) {
       hint.textContent = `"${activeClone.name}" အသံဖြင့် ဖတ်ပြမည် (${activeClone.baseVoice} + ချိန်ညှိမှု)`;
+    } else if (isVip(voice)) {
+      const v = vipInfo(voice);
+      hint.textContent = `VIP အသံ (${v.name}) — Nara ${v.baseName} + OpenVoice tone conversion ဖြင့် ဖတ်ပြမည်`;
     } else {
       hint.textContent = 'ရွေးထားသော Nara အသံဖြင့် ဖတ်ပြမည် — "အသံ" ကို နှိပ်ပြီး လဲနိုင်သည်';
     }
@@ -212,6 +239,51 @@
       wrap.appendChild(el);
     });
 
+    if (vipVoices.length) {
+      const secV = document.createElement('div');
+      secV.className = 'vsec';
+      secV.textContent = 'VIP အသံများ — OpenVoice V2 (' + vipVoices.length + ' ခု)';
+      wrap.appendChild(secV);
+      vipVoices.forEach((vv) => {
+        const info = vipInfo(vv.id);
+        const baseM = modelById('tts-' + info.baseVoice);
+        const installed = !!(baseM && baseM.installed);
+        const key = 'base:' + vv.id;
+        const pvOn = previewKey === key;
+        const el = document.createElement('div');
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.className = 'vrow' + (selKey === key ? ' on' : '') + (installed ? '' : ' off');
+        el.dataset.voice = vv.id;
+        el.innerHTML = `
+          <span class="av" style="background:${info.grad}">${esc(info.letter)}</span>
+          <span class="vt">
+            <b>${esc(info.name)} <span class="vipbadge">VIP</span></b>
+            <small>${installed ? ('OpenVoice tone · base ' + esc(info.baseName)) : (esc(info.baseName) + ' မော်ဒယ် မထည့်ရသေးပါ — မော်ဒယ်များမှ ဒေါင်းလုဒ်လုပ်ပါ')}</small>
+            ${installed ? `<span class="vprev${pvOn ? ' on' : ''}" data-key="${key}" role="button" aria-label="နားထောင်ကြည့်">${prevInner(pvOn)}</span>` : ''}
+          </span>
+          <span class="rd"><svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2.5 7.4l3 3 6-6.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+        el.addEventListener('click', () => {
+          if (!installed) {
+            toast(info.baseName + ' (base) မော်ဒယ် မထည့်ရသေးပါ — VIP အသံအတွက် လိုအပ်သည်');
+            closeSheets();
+            openSheet('sheetModels');
+            return;
+          }
+          if (previewKey && previewKey !== key) stopPreview();
+          pick = { kind: 'base', id: vv.id };
+          renderVoiceList();
+          updateConfirm();
+        });
+        const pv = el.querySelector('.vprev');
+        if (pv) pv.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          togglePreview(key, () => B.speakWithVoice(PREVIEW_TEXT, vv.id));
+        });
+        wrap.appendChild(el);
+      });
+    }
+
     if (clones.length) {
       const sec2 = document.createElement('div');
       sec2.className = 'vsec';
@@ -274,7 +346,7 @@
   function confirmVoicePick() {
     if (!pick) return;
     if (pick.kind === 'base') {
-      const v = voiceById(pick.id);
+      const v = voiceInfo(pick.id);
       voice = v.id;
       B.saveConfig(JSON.stringify({ ttsVoice: voice }));
       cfg.ttsVoice = voice;
@@ -343,15 +415,29 @@
   buildBars($('sttBars'), 12);
   buildBars($('cloneBars'), 12);
 
-  $('btnMic').addEventListener('click', () => {
-    if (sttRecording) {
-      B.stopListening();
-    } else {
-      lastSttText = '';
-      $('sttText').textContent = '…';
-      B.startListening();
-    }
-  });
+  // STT — press & hold to record, release to stop and transcribe
+  let sttPressing = false;
+  const micBtn = $('btnMic');
+  function sttPressStart(ev) {
+    if (ev) ev.preventDefault();
+    if (sttPressing || sttRecording) return;
+    sttPressing = true;
+    lastSttText = '';
+    $('sttText').textContent = '…';
+    micBtn.classList.add('rec');
+    setSttState('နားထောင်နေသည်…');
+    $('sttHint').textContent = 'လွှတ်လိုက်ရင် ရပ်ပြီး စာသားထုတ်မည်';
+    B.startListening();
+  }
+  function sttPressEnd() {
+    if (!sttPressing) return;
+    sttPressing = false;
+    B.stopListening();
+  }
+  micBtn.addEventListener('pointerdown', sttPressStart);
+  window.addEventListener('pointerup', sttPressEnd);
+  window.addEventListener('pointercancel', sttPressEnd);
+  micBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   $('btnSttCopy').addEventListener('click', () => {
     if (!lastSttText) { toast('စာသား မရှိသေးပါ'); return; }
     if (navigator.clipboard) navigator.clipboard.writeText(lastSttText).then(() => toast('Copy လုပ်ပြီး'), () => toast('Copy မရပါ'));
@@ -516,6 +602,11 @@
       { kind: 'asr', title: 'အသံမှတ်သား (STT) — Whisper' },
     ];
     body.innerHTML = '';
+    const note = document.createElement('div');
+    note.className = 'tiny';
+    note.style.margin = '2px 0 6px';
+    note.textContent = 'VIP အသံ ၂၄ ခု (OpenVoice V2) — app ထဲ ပါပြီးသား (၃၂ MB)။ base အသံ Shoon / Ko Banyar ထည့်ထားရင် VIP အသံများ အလုပ်လုပ်မည်။';
+    body.appendChild(note);
     groups.forEach((g) => {
       const h = document.createElement('div');
       h.className = 'tiny';
@@ -563,7 +654,12 @@
         <select id="selAsr" class="btn" style="width:100%;padding:12px">
           ${models.filter((m) => m.kind === 'asr').map((m) => `<option value="${m.id}" ${cfg.asrModel === m.name ? 'selected' : ''}>${esc(m.label)}${m.installed ? '' : ' (မထည့်ရသေး)'}</option>`).join('')}
         </select>
-        <div class="slabel" style="margin-top:10px"><span>ဘာသာစကား</span><span>${esc(cfg.asrLang || 'my')}</span></div>
+        <div class="slabel" style="margin-top:10px"><span>ဘာသာစကား</span><span id="vLang">${esc(cfg.asrLang || 'my')}</span></div>
+        <select id="selLang" class="btn" style="width:100%;padding:12px">
+          <option value="my" ${(cfg.asrLang || 'my') === 'my' ? 'selected' : ''}>မြန်မာ (my)</option>
+          <option value="en" ${cfg.asrLang === 'en' ? 'selected' : ''}>English (en)</option>
+          <option value="auto" ${cfg.asrLang === 'auto' ? 'selected' : ''}>အလိုအလျောက် (auto)</option>
+        </select>
       </div>
       <div class="card">
         <h3>မှတ်ဉာဏ်</h3>
@@ -579,6 +675,12 @@
     $('selAsr').addEventListener('change', () => {
       const m = models.find((x) => x.id === $('selAsr').value);
       if (m) { B.saveConfig(JSON.stringify({ asrModel: m.name })); cfg.asrModel = m.name; }
+    });
+    $('selLang').addEventListener('change', () => {
+      const l = $('selLang').value;
+      B.saveConfig(JSON.stringify({ asrLang: l }));
+      cfg.asrLang = l;
+      $('vLang').textContent = l;
     });
     $('btnUnloadTts').addEventListener('click', () => { B.unloadTts(); toast('TTS မော်ဒယ် ဖယ်လိုက်ပြီ'); });
   }
@@ -630,6 +732,7 @@
 
   function onTts(e) {
     if (e.state === 'boot') { setStatus('အသံအင်ဂျင် အဆင်သင့်'); return; }
+    if (e.state === 'loading' && e.msg && String(e.msg).indexOf('vip') === 0) { setTtsStatus('VIP အသံ engine တင်နေသည်…'); return; }
     if (previewKey && ['done', 'error', 'unloaded'].indexOf(e.state) >= 0) {
       previewKey = null;
       updatePreviewUI();
@@ -652,7 +755,7 @@
       sttRecording = true;
       $('btnMic').classList.add('rec');
       setSttState('နားထောင်နေသည်…');
-      $('sttHint').textContent = 'ရပ်ရန် မိုက်ကို ထပ်နှိပ်ပါ';
+      $('sttHint').textContent = 'လွှတ်လိုက်ရင် ရပ်ပြီး စာသားထုတ်မည်';
       renderBars($('sttBars'), e.level);
       return;
     }
@@ -669,7 +772,7 @@
       lastSttText = e.text || '';
       $('sttText').textContent = lastSttText || '—';
       setSttState('ပြီးပါပြီ');
-      $('sttHint').textContent = 'ထပ်ဖမ်းရန် မိုက်ကို နှိပ်ပါ';
+      $('sttHint').textContent = 'ထပ်ဖမ်းရန် မိုက်ကို ဖိထားပါ';
       return;
     }
     if (e.state === 'empty' || e.state === 'error') {
@@ -683,8 +786,8 @@
     if (e.state === 'idle') {
       sttRecording = false;
       $('btnMic').classList.remove('rec');
-      setSttState('မိုက်ကို နှိပ်ပြီး ပြောပါ');
-      $('sttHint').textContent = 'မြန်မာလို ပြောပါ — ပြီးလျှင် စာသားထုတ်ပေးမည်';
+      setSttState('မိုက်ကို ဖိထားပြီး ပြောပါ');
+      $('sttHint').textContent = 'ဖိထားစဉ် အသံသွင်းမည် — လွှတ်လိုက်ရင် ရပ်ပြီး စာသားထုတ်ပေးမည်';
     }
   }
 

@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
     private final ExecutorService ttsExec = Executors.newSingleThreadExecutor();
     private final ExecutorService cloneExec = Executors.newSingleThreadExecutor();
     private final TtsEngine tts = new TtsEngine();
+    private final VipEngine vip = new VipEngine();
+    private static final int VIP_SR = VipEngine.SR;
 
     private volatile long asrHandle = 0;
     private volatile String asrLoaded = "";
@@ -102,11 +104,13 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         Window w = getWindow();
-        w.setStatusBarColor(0xFF0B0D12);
-        w.setNavigationBarColor(0xFF0B0D12);
+        w.setStatusBarColor(0xFFF6F5FF);
+        w.setNavigationBarColor(0xFFF6F5FF);
+        w.getDecorView().setSystemUiVisibility(
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF0B0D12);
+        root.setBackgroundColor(0xFFF6F5FF);
 
         WebView.setWebContentsDebuggingEnabled(true);
 
@@ -149,7 +153,7 @@ public class MainActivity extends Activity {
 
     private WebView buildWebView() {
         WebView v = new WebView(this);
-        v.setBackgroundColor(0xFF0B0D12);
+        v.setBackgroundColor(0xFFF6F5FF);
         WebSettings s = v.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -277,6 +281,61 @@ public class MainActivity extends Activity {
 
     private File modelsDir(String kind) {
         return new File(new File(getFilesDir(), "models"), kind);
+    }
+
+    // ------------------------------------------------------------------ VIP engine assets (bundled in APK assets/vip)
+
+    private File vipDir() {
+        return new File(getFilesDir(), "vip");
+    }
+
+    private String readAssetText(String name) {
+        try (java.io.InputStream in = getAssets().open(name)) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            return new String(bo.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** Copies assets/vip/{converter.onnx,ref_encoder.onnx,profiles.json} to filesDir/vip once. */
+    private synchronized void ensureVipAssets() throws Exception {
+        File dir = vipDir();
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("vip dir");
+        File marker = new File(dir, "v1.ok");
+        String[] names = {"converter.onnx", "ref_encoder.onnx", "profiles.json"};
+        boolean ok = marker.isFile();
+        if (ok) {
+            for (String n : names) {
+                if (!new File(dir, n).isFile() || new File(dir, n).length() < 1024) { ok = false; break; }
+            }
+        }
+        if (ok) return;
+        byte[] buf = new byte[1 << 16];
+        for (String n : names) {
+            File out = new File(dir, n);
+            File tmp = new File(dir, n + ".tmp");
+            try (java.io.InputStream in = getAssets().open("vip/" + n);
+                 java.io.OutputStream os = new java.io.FileOutputStream(tmp)) {
+                int r;
+                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+                os.flush();
+            }
+            if (out.exists() && !out.delete()) throw new IllegalStateException("cannot replace " + n);
+            if (!tmp.renameTo(out)) throw new IllegalStateException("cannot move " + n);
+        }
+        marker.createNewFile();
+        Log.i(TAG, "VIP assets extracted to " + dir.getAbsolutePath());
+    }
+
+    private void loadVipIfNeeded(int threads) throws Exception {
+        ensureVipAssets();
+        if (!vip.isLoaded() || !vipDir().getAbsolutePath().equals(vip.loadedDir())) {
+            vip.load(vipDir(), threads);
+        }
     }
 
     // ------------------------------------------------------------------ config
@@ -436,8 +495,6 @@ public class MainActivity extends Activity {
 
     private void beginRecording() {
         if (asrRecording) return;
-        asrCancel = false;
-        asrStop = false;
         asrExec.execute(this::recordAndTranscribe);
     }
 
@@ -502,7 +559,7 @@ public class MainActivity extends Activity {
                 if (asrStop) break;
                 long elapsed = now - t0;
                 if (!speech && elapsed > 9000) break;
-                if (speech && now - lastVoice > 1200) break;
+                // hold-to-record: keep recording until the finger is released (asrStop), no silence auto-stop
                 if (elapsed > 28000) break;
             }
         } catch (Throwable t) {
@@ -621,7 +678,28 @@ public class MainActivity extends Activity {
             emitTts("idle", "");
             return;
         }
-        File dir = new File(new File(modelsDir("tts"), voice), "");
+        final boolean isVip = voice.startsWith("vip-");
+        String baseVoice = voice;
+        float[] vipEmb = null;
+        if (isVip) {
+            try {
+                emitTts("loading", "vip");
+                loadVipIfNeeded(cfg.optInt("threads", defaultThreads()));
+                if (!vip.has(voice)) {
+                    emitTts("error", "VIP အသံ မတွေ့ပါ: " + voice);
+                    emitTts("idle", "");
+                    return;
+                }
+                baseVoice = vip.baseVoiceOf(voice);
+                vipEmb = vip.embedding(voice);
+            } catch (Throwable t) {
+                Log.e(TAG, "vip load failed", t);
+                emitTts("error", "VIP engine တင်၍မရပါ: " + t.getMessage());
+                emitTts("idle", "");
+                return;
+            }
+        }
+        File dir = new File(new File(modelsDir("tts"), baseVoice), "");
         if (!new File(dir, "encoder.onnx").isFile() || !new File(dir, "decoder.onnx").isFile()
                 || !new File(dir, "voice.json").isFile()) {
             emitTts("error", "မြန်မာအသံ မော်ဒယ် မထည့်ရသေးပါ — မော်ဒယ်များ ထပ်ထည့်ပါ");
@@ -631,15 +709,15 @@ public class MainActivity extends Activity {
         AudioTrack track = null;
         try {
             emitTts("speaking", "");
-            if (!tts.isLoadedFor(voice)) {
+            if (!tts.isLoadedFor(baseVoice)) {
                 emitTts("loading", "model:0");
                 final int th = cfg.optInt("threads", defaultThreads());
                 tts.load(dir, th, (pct, phase) -> emitTts("loading", "model:" + pct));
-                emitTts("loaded", voice);
+                emitTts("loaded", baseVoice);
             }
             if (ttsCancel) { emitTts("idle", ""); return; }
 
-            String json = requestPlan(clean, voice);
+            String json = requestPlan(clean, baseVoice);
             if (ttsCancel) { emitTts("idle", ""); return; }
             if (json == null) {
                 emitTts("error", "စာသားဖတ်ရန် ပြင်ဆင်မှု အချိန်ကုန်သွားသည်");
@@ -655,15 +733,16 @@ public class MainActivity extends Activity {
             JSONArray chunks = plan.optJSONArray("chunks");
             if (chunks == null || chunks.length() == 0) { emitTts("idle", ""); return; }
             final int sr = plan.optInt("sampleRate", 24000);
-            final int gap = sr / 5;
+            final int outSr = isVip ? VIP_SR : sr;
+            final int gap = outSr / 5;
 
             float semis = profile != null ? (float) profile.optDouble("semitones", 0) : 0f;
             float bright = profile != null ? (float) profile.optDouble("brightnessDb", 0) : 0f;
             float speed = profile != null ? (float) profile.optDouble("speed", 1.0) : 1f;
             boolean useClone = profile != null && (Math.abs(semis) > 0.01f || Math.abs(bright) > 0.2f || Math.abs(speed - 1f) > 0.01f);
 
-            int minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            int bufBytes = Math.max(minBuf, sr * 2 * 2);
+            int minBuf = AudioTrack.getMinBufferSize(outSr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            int bufBytes = Math.max(minBuf, outSr * 2 * 2);
             track = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -671,7 +750,7 @@ public class MainActivity extends Activity {
                             .build())
                     .setAudioFormat(new AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sr)
+                            .setSampleRate(outSr)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build())
                     .setBufferSizeInBytes(bufBytes)
@@ -699,7 +778,15 @@ public class MainActivity extends Activity {
                 Log.i(TAG, "tts chunk " + ci + ": tokens=" + tokens.length + " samples=" + samples.length
                         + " ms=" + (SystemClock.elapsedRealtime() - ct0));
                 if (ttsCancel) break;
-                if (useClone) samples = VoiceClone.apply(samples, sr, semis, bright, speed);
+                if (isVip) {
+                    long vt0 = SystemClock.elapsedRealtime();
+                    samples = vip.convert(samples, sr, vipEmb);
+                    Log.i(TAG, "vip convert " + ci + ": samples=" + samples.length
+                            + " ms=" + (SystemClock.elapsedRealtime() - vt0));
+                    if (ttsCancel) break;
+                } else if (useClone) {
+                    samples = VoiceClone.apply(samples, sr, semis, bright, speed);
+                }
                 boolean last = ci == chunks.length() - 1;
                 int total = samples.length + (last ? 0 : gap);
                 short[] pcm = new short[total];
@@ -719,7 +806,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (!ttsCancel && track != null) {
-                long expectedMs = framesWritten * 1000L / Math.max(1, sr);
+                long expectedMs = framesWritten * 1000L / Math.max(1, outSr);
                 long deadline = SystemClock.elapsedRealtime() + expectedMs + 2500;
                 while (!ttsCancel && track.getPlaybackHeadPosition() < framesWritten
                         && SystemClock.elapsedRealtime() < deadline) {
@@ -1138,6 +1225,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void startListening() {
+            // hold-to-record: reset flags synchronously so a quick release right after press still stops us
+            asrCancel = false;
+            asrStop = false;
             ui.post(() -> {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     pendingMic = 1;
@@ -1256,6 +1346,32 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception ignored) {}
             return "";
+        }
+
+        @JavascriptInterface
+        public String listVipVoices() {
+            try {
+                JSONObject root = new JSONObject(readAssetText("vip/profiles.json"));
+                JSONObject profiles = root.optJSONObject("profiles");
+                JSONArray out = new JSONArray();
+                if (profiles != null) {
+                    Iterator<String> it = profiles.keys();
+                    while (it.hasNext()) {
+                        String id = it.next();
+                        JSONObject p = profiles.optJSONObject(id);
+                        if (p == null) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("id", id);
+                        o.put("baseVoice", p.optString("baseVoice", "shoon"));
+                        o.put("refSeconds", p.optDouble("referenceSeconds", 0));
+                        out.put(o);
+                    }
+                }
+                return out.toString();
+            } catch (Throwable t) {
+                Log.w(TAG, "listVipVoices: " + t);
+                return "[]";
+            }
         }
 
         @JavascriptInterface
@@ -1403,9 +1519,18 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject cfg = config();
                     String voice = cfg.optString("ttsVoice", "shoon");
-                    File dir = new File(new File(modelsDir("tts"), voice), "");
-                    if (!tts.isLoadedFor(voice)) tts.load(dir, cfg.optInt("threads", defaultThreads()), null);
-                    String json = requestPlan(text, voice);
+                    boolean isVip = voice.startsWith("vip-");
+                    String baseVoice = voice;
+                    float[] vipEmb = null;
+                    if (isVip) {
+                        loadVipIfNeeded(cfg.optInt("threads", defaultThreads()));
+                        if (!vip.has(voice)) { emitTts("error", "unknown vip voice " + voice); return; }
+                        baseVoice = vip.baseVoiceOf(voice);
+                        vipEmb = vip.embedding(voice);
+                    }
+                    File dir = new File(new File(modelsDir("tts"), baseVoice), "");
+                    if (!tts.isLoadedFor(baseVoice)) tts.load(dir, cfg.optInt("threads", defaultThreads()), null);
+                    String json = requestPlan(text, baseVoice);
                     if (json == null) { emitTts("error", "plan timeout"); return; }
                     JSONObject plan = new JSONObject(json);
                     if (!plan.optBoolean("ok", false)) { emitTts("error", plan.optString("error", "plan failed")); return; }
@@ -1423,10 +1548,12 @@ public class MainActivity extends Activity {
                         float[] style = new float[sa.length()];
                         for (int i = 0; i < style.length; i++) style[i] = (float) sa.getDouble(i);
                         float[] smp = tts.runChunk(tokens, style);
+                        if (isVip) smp = vip.convert(smp, sr, vipEmb);
+                        int outSr = isVip ? VIP_SR : sr;
                         totalSamples += smp.length;
-                        int n16 = (int) ((long) smp.length * 16000 / sr);
+                        int n16 = (int) ((long) smp.length * 16000 / outSr);
                         for (int i = 0; i < n16; i++) {
-                            double x = i * (double) sr / 16000.0;
+                            double x = i * (double) outSr / 16000.0;
                             int i0 = (int) x;
                             double fr = x - i0;
                             float a = smp[Math.min(i0, smp.length - 1)];
