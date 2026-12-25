@@ -78,6 +78,7 @@
     renderSamples();
     renderSettings();
     setStatus('အသံအင်ဂျင် အဆင်သင့်');
+    setTimeout(warmCurrent, 350);
     $('ttsText').value = localStorage.getItem('sg_text') || '';
     updateCharCount();
     $('ttsText').addEventListener('input', () => {
@@ -151,9 +152,52 @@
     pick = activeClone ? { kind: 'clone', id: activeClone.id } : { kind: 'base', id: voice };
     renderVoiceList();
     openSheet('sheetVoice');
+    setTimeout(() => { warmPickerPreviews(); warmVipEngine(); }, 60);
   }
 
   const PREVIEW_TEXT = 'ဒီအသံကို နားထောင်ကြည့်ပါ။';
+  function clonePreviewKey(p) {
+    return 'clone:' + p.id + ':' + Number(p.semitones || 0).toFixed(2) + ':' + Number(p.brightnessDb || 0).toFixed(2) + ':' + Number(p.speed || 1).toFixed(3);
+  }
+  // Warm the current voice model + its preview cache in the background (v1.4: no long wait before audio).
+  function warmCurrent() {
+    try {
+      if (activeClone) {
+        const base = activeClone.baseVoice || voice;
+        B.warmupTts(base);
+        B.warmPreview(clonePreviewKey(activeClone), PREVIEW_TEXT, base, JSON.stringify(activeClone));
+      } else {
+        B.warmupTts(voice);
+        B.warmPreview('base:' + voice, PREVIEW_TEXT, voice, '');
+      }
+    } catch (e) {}
+  }
+  function warmPickerPreviews() {
+    try {
+      const ordered = VOICES.filter((v) => v.id !== voice).concat(VOICES.filter((v) => v.id === voice));
+      ordered.forEach((v) => {
+        const m = modelById('tts-' + v.id);
+        if (m && m.installed) B.warmPreview('base:' + v.id, PREVIEW_TEXT, v.id, '');
+      });
+      clones.forEach((p) => {
+        const baseM = modelById('tts-' + (p.baseVoice || 'shoon'));
+        if (baseM && baseM.installed) B.warmPreview(clonePreviewKey(p), PREVIEW_TEXT, p.baseVoice || 'shoon', JSON.stringify(p));
+      });
+      if (isVip(voice)) B.warmPreview('base:' + voice, PREVIEW_TEXT, voice, '');
+    } catch (e) {}
+  }
+  // Load the VIP engine (OpenVoice converter) once in the background when the picker opens,
+  // so the first VIP preview does not pay the engine-load + first-run cost.
+  function warmVipEngine() {
+    try {
+      if (!vipVoices.length) return;
+      const usable = vipVoices.find((vv) => {
+        const m = modelById('tts-' + vv.baseVoice);
+        return m && m.installed;
+      });
+      if (usable) B.warmupTts(usable.id);
+    } catch (e) {}
+  }
   const ICON_PLAY = '<svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M3 1.8c0-.6.6-.9 1.1-.6l6 3.9c.5.3.5 1 0 1.3l-6 3.9c-.5.3-1.1 0-1.1-.6V1.8z"/></svg>';
   const ICON_STOP = '<svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="2" width="8" height="8" rx="2"/></svg>';
   let previewKey = null;
@@ -234,7 +278,7 @@
       const pv = el.querySelector('.vprev');
       if (pv) pv.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        togglePreview(key, () => B.speakWithVoice(PREVIEW_TEXT, v.id));
+        togglePreview(key, () => B.previewSpeak(key, PREVIEW_TEXT, v.id, ''));
       });
       wrap.appendChild(el);
     });
@@ -278,7 +322,7 @@
         const pv = el.querySelector('.vprev');
         if (pv) pv.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          togglePreview(key, () => B.speakWithVoice(PREVIEW_TEXT, vv.id));
+          togglePreview(key, () => B.previewSpeak(key, PREVIEW_TEXT, vv.id, ''));
         });
         wrap.appendChild(el);
       });
@@ -315,7 +359,7 @@
         const pv = el.querySelector('.vprev');
         if (pv) pv.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          togglePreview(key, () => B.speakClone(PREVIEW_TEXT, p.baseVoice || 'shoon', JSON.stringify(p)));
+          togglePreview(key, () => B.previewSpeak(clonePreviewKey(p), PREVIEW_TEXT, p.baseVoice || 'shoon', JSON.stringify(p)));
         });
         wrap.appendChild(el);
       });
@@ -361,6 +405,7 @@
     }
     closeSheets();
     refreshClones();
+    setTimeout(warmCurrent, 120);
   }
 
   function renderSamples() {
@@ -397,6 +442,27 @@
     setTtsStatus('ပြင်ဆင်နေသည်…');
   });
   $('btnStop').addEventListener('click', () => { B.stopSpeak(); setTtsStatus('ရပ်လိုက်ပြီ'); });
+
+  // Download the spoken text as a WAV file (saved to Download/SayaGyi/).
+  let exporting = false;
+  function setExporting(on) {
+    exporting = on;
+    const b = $('btnDownload');
+    if (b) { b.disabled = on; b.classList.toggle('busy', on); }
+  }
+  $('btnDownload').addEventListener('click', () => {
+    const text = $('ttsText').value.trim();
+    if (!text) { toast('စာသား ရေးပါ'); return; }
+    if (exporting) { toast('အသံဖိုင် ပြင်ဆင်နေဆဲပါ'); return; }
+    stopPreview();
+    setExporting(true);
+    setTtsStatus('အသံဖိုင် ပြင်ဆင်နေသည်…');
+    if (activeClone) {
+      B.exportSpeech(text, voice, JSON.stringify(activeClone), activeClone.name || voiceInfo(voice).name);
+    } else {
+      B.exportSpeech(text, voice, '', voiceInfo(voice).name);
+    }
+  });
 
   // ------------------------------------------------------------------ STT
   function renderBars(el, level) {
@@ -732,6 +798,20 @@
 
   function onTts(e) {
     if (e.state === 'boot') { setStatus('အသံအင်ဂျင် အဆင်သင့်'); return; }
+    if (e.state === 'exporting') {
+      const m = String(e.msg || '');
+      setTtsStatus(m === 'loading' ? 'မော်ဒယ် တင်နေသည်…'
+        : ('အသံဖိုင် ပြင်ဆင်နေသည်…' + (m && m !== '0' ? ' (' + m + ')' : '')));
+      return;
+    }
+    if (e.state === 'exported') {
+      setExporting(false);
+      const saved = 'သိမ်းပြီးပါပြီ — ' + (e.msg || '');
+      setTtsStatus(saved);
+      toast(saved);
+      return;
+    }
+    if ((e.state === 'error' || e.state === 'idle') && exporting) setExporting(false);
     if (e.state === 'loading' && e.msg && String(e.msg).indexOf('vip') === 0) { setTtsStatus('VIP အသံ engine တင်နေသည်…'); return; }
     if (previewKey && ['done', 'error', 'unloaded'].indexOf(e.state) >= 0) {
       previewKey = null;

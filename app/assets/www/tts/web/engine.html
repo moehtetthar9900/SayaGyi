@@ -52,11 +52,24 @@ function pickStyle(m, count) {
   return styles[best];
 }
 
+// v1.4: keep the first sentence as its own chunk so audio starts sooner
+// (planSentenceChunks merges a short first sentence like "မင်္ဂလာပါ။" into the next one).
+function splitFirstSentence(pieces) {
+  if (!pieces || !pieces.length) return pieces;
+  const first = pieces[0];
+  const m = /^([\s\S]*?[။!?…\n])\s*([\s\S]+)$/.exec(first);
+  if (!m) return pieces;
+  const head = m[1].trim();
+  const tail = m[2].trim();
+  if (Array.from(head).length < 3 || Array.from(tail).length < 3) return pieces;
+  return [head, tail, ...pieces.slice(1)];
+}
+
 function buildChunks(m, text, firstLimit) {
   const clean = String(text ?? '').trim();
   if (!clean) throw new Error('စာသား မရှိပါ');
   const spoken = verbalize(clean);
-  const pieces = planChunks(spoken, 200, firstLimit, 'sentence');
+  const pieces = splitFirstSentence(planChunks(spoken, 200, firstLimit, 'sentence'));
   const out = [];
   for (const piece of pieces) {
     const { phon } = phonemizeDetailed(toTokens(prepareNames(piece)));

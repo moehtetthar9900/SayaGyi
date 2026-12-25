@@ -3,8 +3,12 @@ package app.sayagyi.voice;
 import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -82,6 +86,8 @@ public class MainActivity extends Activity {
     private volatile boolean asrRecording = false;
     private volatile boolean dlCancel = false;
     private volatile boolean ttsCancel = false;
+    private volatile boolean ttsBusy = false;
+    private volatile long userStamp = 0;   // bumped on every user audio action (aborts background warming)
     private volatile boolean g2pReady = false;
     private volatile AudioTrack ttsTrack = null;
     private final Object g2pLock = new Object();
@@ -665,6 +671,115 @@ public class MainActivity extends Activity {
     }
 
     private void ttsSpeak(final String text, final String voiceOverride, final JSONObject profile) {
+        ttsBusy = true;
+        try {
+            ttsSpeakInner(text, voiceOverride, profile);
+        } finally {
+            ttsBusy = false;
+        }
+    }
+
+    private AudioTrack newTrack(int sr) {
+        int minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        // 6 s stream buffer: synthesis of chunk N+1 overlaps playback of chunk N (no gaps, faster first word)
+        int bufBytes = Math.max(minBuf, sr * 2 * 6);
+        return new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build())
+                .setAudioFormat(new AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sr)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build())
+                .setBufferSizeInBytes(bufBytes)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build();
+    }
+
+    // ------------------------------------------------------------------ preview cache (v1.4)
+
+    private File previewDir() {
+        File d = new File(getFilesDir(), "preview");
+        if (!d.isDirectory()) d.mkdirs();
+        return d;
+    }
+
+    private String previewBase(String key) {
+        return String.valueOf(key == null ? "" : key).replaceAll("[^A-Za-z0-9_-]", "_");
+    }
+
+    private File previewPcm(String key) { return new File(previewDir(), previewBase(key) + ".pcm"); }
+    private File previewSr(String key) { return new File(previewDir(), previewBase(key) + ".sr"); }
+
+    private void writePreviewCache(String key, byte[] pcm, int sr) {
+        try {
+            File dir = previewDir();
+            File dst = previewPcm(key);
+            File tmp = new File(dir, previewBase(key) + ".tmp");
+            java.nio.file.Files.write(tmp.toPath(), pcm);
+            if (dst.exists()) dst.delete();
+            if (!tmp.renameTo(dst)) {
+                java.nio.file.Files.write(dst.toPath(), pcm);
+                tmp.delete();
+            }
+            java.nio.file.Files.write(previewSr(key).toPath(), String.valueOf(sr).getBytes(StandardCharsets.UTF_8));
+            Log.i(TAG, "preview cached " + key + " bytes=" + pcm.length);
+        } catch (Throwable t) {
+            Log.w(TAG, "preview cache write failed: " + t);
+        }
+    }
+
+    /** Plays a cached preview PCM (instant, no model load, no G2P). Returns false on cache miss. */
+    private boolean playPreviewCache(String key) {
+        File pcmFile = previewPcm(key);
+        File srFile = previewSr(key);
+        if (!pcmFile.isFile() || !srFile.isFile() || pcmFile.length() < 2000) return false;
+        AudioTrack track = null;
+        boolean announced = false;
+        try {
+            int sr = Integer.parseInt(new String(java.nio.file.Files.readAllBytes(srFile.toPath()), StandardCharsets.UTF_8).trim());
+            byte[] raw = java.nio.file.Files.readAllBytes(pcmFile.toPath());
+            int n = raw.length / 2;
+            short[] pcm = new short[n];
+            for (int i = 0; i < n; i++) pcm[i] = (short) ((raw[2 * i] & 0xFF) | (raw[2 * i + 1] << 8));
+            track = newTrack(sr);
+            ttsTrack = track;
+            track.play();
+            announced = true;
+            emitTts("playing", "");
+            int written = 0;
+            while (written < n && !ttsCancel) {
+                int w = track.write(pcm, written, Math.min(4096, n - written));
+                if (w <= 0) break;
+                written += w;
+            }
+            if (!ttsCancel) {
+                long expectedMs = written * 1000L / Math.max(1, sr);
+                long deadline = SystemClock.elapsedRealtime() + expectedMs + 2500;
+                while (!ttsCancel && track.getPlaybackHeadPosition() < written && SystemClock.elapsedRealtime() < deadline) {
+                    try { Thread.sleep(40); } catch (InterruptedException ignored) {}
+                }
+                emitTts("done", "cache");
+            }
+            emitTts("idle", "");
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "preview cache play failed: " + t);
+            if (announced) { emitTts("idle", ""); return true; }
+            return false;
+        } finally {
+            ttsTrack = null;
+            if (track != null) {
+                try { track.pause(); track.flush(); } catch (Throwable ignored) {}
+                try { track.stop(); } catch (Throwable ignored) {}
+                try { track.release(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private void ttsSpeakInner(final String text, final String voiceOverride, final JSONObject profile) {
         ttsCancel = false;
         final JSONObject cfg = config();
         String voice = voiceOverride != null && !voiceOverride.isEmpty()
@@ -712,11 +827,14 @@ public class MainActivity extends Activity {
             if (!tts.isLoadedFor(baseVoice)) {
                 emitTts("loading", "model:0");
                 final int th = cfg.optInt("threads", defaultThreads());
+                long tl = SystemClock.elapsedRealtime();
                 tts.load(dir, th, (pct, phase) -> emitTts("loading", "model:" + pct));
+                Log.i(TAG, "tts load " + baseVoice + " ms=" + (SystemClock.elapsedRealtime() - tl));
                 emitTts("loaded", baseVoice);
             }
             if (ttsCancel) { emitTts("idle", ""); return; }
 
+            long tp = SystemClock.elapsedRealtime();
             String json = requestPlan(clean, baseVoice);
             if (ttsCancel) { emitTts("idle", ""); return; }
             if (json == null) {
@@ -732,6 +850,7 @@ public class MainActivity extends Activity {
             }
             JSONArray chunks = plan.optJSONArray("chunks");
             if (chunks == null || chunks.length() == 0) { emitTts("idle", ""); return; }
+            Log.i(TAG, "tts plan " + baseVoice + " ms=" + (SystemClock.elapsedRealtime() - tp) + " chunks=" + chunks.length());
             final int sr = plan.optInt("sampleRate", 24000);
             final int outSr = isVip ? VIP_SR : sr;
             final int gap = outSr / 5;
@@ -741,21 +860,7 @@ public class MainActivity extends Activity {
             float speed = profile != null ? (float) profile.optDouble("speed", 1.0) : 1f;
             boolean useClone = profile != null && (Math.abs(semis) > 0.01f || Math.abs(bright) > 0.2f || Math.abs(speed - 1f) > 0.01f);
 
-            int minBuf = AudioTrack.getMinBufferSize(outSr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            int bufBytes = Math.max(minBuf, outSr * 2 * 2);
-            track = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build())
-                    .setAudioFormat(new AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(outSr)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build())
-                    .setBufferSizeInBytes(bufBytes)
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build();
+            track = newTrack(outSr);
             ttsTrack = track;
             track.play();
 
@@ -828,6 +933,318 @@ public class MainActivity extends Activity {
                 try { track.stop(); } catch (Throwable ignored) {}
                 try { track.release(); } catch (Throwable ignored) {}
             }
+        }
+    }
+
+    /**
+     * Shared synthesis path for previews (cached) and background warming.
+     * When {@code silent} is true nothing is played and no TTS events are emitted; the
+     * PCM is only written to the preview cache under {@code cacheKey}.
+     */
+    private void synthToCache(final String text, final String voiceOverride, final JSONObject profile,
+                              final String cacheKey, final boolean silent) {
+        final JSONObject cfg = config();
+        String voice = voiceOverride != null && !voiceOverride.isEmpty()
+                ? voiceOverride : cfg.optString("ttsVoice", "shoon");
+        if ((voice == null || voice.isEmpty()) && profile != null) voice = profile.optString("baseVoice", "shoon");
+        if (voice == null || voice.isEmpty()) voice = "shoon";
+        final String clean = text == null ? "" : text.trim();
+        if (clean.isEmpty()) return;
+        final boolean isVip = voice.startsWith("vip-");
+        String baseVoice = voice;
+        float[] vipEmb = null;
+        if (isVip) {
+            try {
+                if (!silent) emitTts("loading", "vip");
+                loadVipIfNeeded(cfg.optInt("threads", defaultThreads()));
+                if (!vip.has(voice)) {
+                    if (!silent) { emitTts("error", "VIP အသံ မတွေ့ပါ: " + voice); emitTts("idle", ""); }
+                    return;
+                }
+                baseVoice = vip.baseVoiceOf(voice);
+                vipEmb = vip.embedding(voice);
+            } catch (Throwable t) {
+                Log.e(TAG, "vip load failed", t);
+                if (!silent) { emitTts("error", "VIP engine တင်၍မရပါ: " + t.getMessage()); emitTts("idle", ""); }
+                return;
+            }
+        }
+        File dir = new File(new File(modelsDir("tts"), baseVoice), "");
+        if (!new File(dir, "encoder.onnx").isFile() || !new File(dir, "decoder.onnx").isFile()
+                || !new File(dir, "voice.json").isFile()) {
+            if (!silent) { emitTts("error", "မြန်မာအသံ မော်ဒယ် မထည့်ရသေးပါ — မော်ဒယ်များ ထပ်ထည့်ပါ"); emitTts("idle", ""); }
+            return;
+        }
+        AudioTrack track = null;
+        try {
+            if (!silent) emitTts("speaking", "");
+            if (!tts.isLoadedFor(baseVoice)) {
+                if (!silent) emitTts("loading", "model:0");
+                final int th = cfg.optInt("threads", defaultThreads());
+                long tl = SystemClock.elapsedRealtime();
+                tts.load(dir, th, (pct, phase) -> { if (!silent) emitTts("loading", "model:" + pct); });
+                Log.i(TAG, "tts load " + baseVoice + " ms=" + (SystemClock.elapsedRealtime() - tl));
+                if (!silent) emitTts("loaded", baseVoice);
+            }
+            if (ttsCancel) { if (!silent) emitTts("idle", ""); return; }
+
+            String json = requestPlan(clean, baseVoice);
+            if (ttsCancel) { if (!silent) emitTts("idle", ""); return; }
+            if (json == null) {
+                if (!silent) { emitTts("error", "စာသားဖတ်ရန် ပြင်ဆင်မှု အချိန်ကုန်သွားသည်"); emitTts("idle", ""); }
+                return;
+            }
+            JSONObject plan = new JSONObject(json);
+            if (!plan.optBoolean("ok", false)) {
+                if (!silent) { emitTts("error", plan.optString("error", "စာသားဖြင့် ဖတ်၍မရပါ")); emitTts("idle", ""); }
+                return;
+            }
+            JSONArray chunks = plan.optJSONArray("chunks");
+            if (chunks == null || chunks.length() == 0) { if (!silent) emitTts("idle", ""); return; }
+            final int sr = plan.optInt("sampleRate", 24000);
+            final int outSr = isVip ? VIP_SR : sr;
+            final int gap = outSr / 5;
+
+            float semis = profile != null ? (float) profile.optDouble("semitones", 0) : 0f;
+            float bright = profile != null ? (float) profile.optDouble("brightnessDb", 0) : 0f;
+            float speed = profile != null ? (float) profile.optDouble("speed", 1.0) : 1f;
+            boolean useClone = profile != null && (Math.abs(semis) > 0.01f || Math.abs(bright) > 0.2f || Math.abs(speed - 1f) > 0.01f);
+
+            if (!silent) {
+                track = newTrack(outSr);
+                ttsTrack = track;
+                track.play();
+            }
+            ByteArrayOutputStream cache = new ByteArrayOutputStream();
+            long framesWritten = 0;
+            boolean spoke = false;
+            for (int ci = 0; ci < chunks.length(); ci++) {
+                if (ttsCancel) break;
+                JSONObject ch = chunks.optJSONObject(ci);
+                if (ch == null) continue;
+                JSONArray ta = ch.optJSONArray("tokens");
+                JSONArray sa = ch.optJSONArray("style");
+                if (ta == null || ta.length() == 0 || sa == null) continue;
+                int[] tokens = new int[ta.length()];
+                for (int i = 0; i < tokens.length; i++) tokens[i] = ta.optInt(i);
+                float[] style = new float[sa.length()];
+                for (int i = 0; i < style.length; i++) style[i] = (float) sa.optDouble(i);
+
+                long ct0 = SystemClock.elapsedRealtime();
+                float[] samples = tts.runChunk(tokens, style);
+                Log.i(TAG, "preview chunk " + ci + ": tokens=" + tokens.length + " samples=" + samples.length
+                        + " ms=" + (SystemClock.elapsedRealtime() - ct0) + " silent=" + silent);
+                if (ttsCancel) break;
+                if (isVip) {
+                    long vt0 = SystemClock.elapsedRealtime();
+                    samples = vip.convert(samples, sr, vipEmb);
+                    Log.i(TAG, "vip convert " + ci + ": samples=" + samples.length
+                            + " ms=" + (SystemClock.elapsedRealtime() - vt0));
+                    if (ttsCancel) break;
+                } else if (useClone) {
+                    samples = VoiceClone.apply(samples, sr, semis, bright, speed);
+                }
+                boolean last = ci == chunks.length() - 1;
+                int total = samples.length + (last ? 0 : gap);
+                short[] pcm = new short[total];
+                for (int i = 0; i < samples.length; i++) {
+                    float v = samples[i];
+                    if (v > 1f) v = 1f;
+                    if (v < -1f) v = -1f;
+                    pcm[i] = (short) (v * 32767f);
+                }
+                for (int i = 0; i < total; i++) {
+                    cache.write(pcm[i] & 0xFF);
+                    cache.write((pcm[i] >> 8) & 0xFF);
+                }
+                if (track != null) {
+                    int written = 0;
+                    while (written < pcm.length && !ttsCancel) {
+                        int n = track.write(pcm, written, Math.min(4096, pcm.length - written));
+                        if (n <= 0) break;
+                        written += n;
+                        framesWritten += n;
+                        if (!spoke) { spoke = true; emitTts("playing", ""); }
+                    }
+                }
+            }
+            if (!ttsCancel && cacheKey != null && cache.size() > 2000) {
+                writePreviewCache(cacheKey, cache.toByteArray(), outSr);
+            }
+            if (!silent) {
+                if (!ttsCancel && track != null) {
+                    long expectedMs = framesWritten * 1000L / Math.max(1, outSr);
+                    long deadline = SystemClock.elapsedRealtime() + expectedMs + 2500;
+                    while (!ttsCancel && track.getPlaybackHeadPosition() < framesWritten
+                            && SystemClock.elapsedRealtime() < deadline) {
+                        try { Thread.sleep(40); } catch (InterruptedException ignored) {}
+                    }
+                }
+                if (!ttsCancel) emitTts("done", String.valueOf(chunks.length()));
+                emitTts("idle", "");
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "synthToCache failed", t);
+            if (!silent && !ttsCancel) {
+                emitTts("error", String.valueOf(t.getMessage()));
+                emitTts("idle", "");
+            }
+        } finally {
+            if (!silent) ttsTrack = null;
+            if (track != null) {
+                try { track.pause(); track.flush(); } catch (Throwable ignored) {}
+                try { track.stop(); } catch (Throwable ignored) {}
+                try { track.release(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ audio export (WAV → Download/SayaGyi)
+
+    private static void putLE16(byte[] b, int off, int v) {
+        b[off] = (byte) (v & 0xFF);
+        b[off + 1] = (byte) ((v >> 8) & 0xFF);
+    }
+
+    private static void putLE32(byte[] b, int off, int v) {
+        b[off] = (byte) (v & 0xFF);
+        b[off + 1] = (byte) ((v >> 8) & 0xFF);
+        b[off + 2] = (byte) ((v >> 16) & 0xFF);
+        b[off + 3] = (byte) ((v >> 24) & 0xFF);
+    }
+
+    private static byte[] wavBytes(byte[] pcm, int sampleRate) throws IOException {
+        int dataLen = pcm.length;
+        ByteArrayOutputStream out = new ByteArrayOutputStream(44 + dataLen);
+        byte[] h = new byte[44];
+        h[0] = 'R'; h[1] = 'I'; h[2] = 'F'; h[3] = 'F';
+        putLE32(h, 4, 36 + dataLen);
+        h[8] = 'W'; h[9] = 'A'; h[10] = 'V'; h[11] = 'E';
+        h[12] = 'f'; h[13] = 'm'; h[14] = 't'; h[15] = ' ';
+        putLE32(h, 16, 16);
+        putLE16(h, 20, 1);              // PCM
+        putLE16(h, 22, 1);              // mono
+        putLE32(h, 24, sampleRate);
+        putLE32(h, 28, sampleRate * 2); // byte rate
+        putLE16(h, 32, 2);              // block align
+        putLE16(h, 34, 16);             // bits
+        h[36] = 'd'; h[37] = 'a'; h[38] = 't'; h[39] = 'a';
+        putLE32(h, 40, dataLen);
+        out.write(h);
+        out.write(pcm);
+        return out.toByteArray();
+    }
+
+    private static String sanitizeLabel(String s) {
+        String x = String.valueOf(s == null ? "" : s).trim().replaceAll("[^A-Za-z0-9\\u1000-\\u109F]+", "_");
+        if (x.isEmpty()) x = "voice";
+        if (x.length() > 28) x = x.substring(0, 28);
+        return x;
+    }
+
+    private String saveToDownloads(String name, byte[] wav) throws Exception {
+        ContentValues cv = new ContentValues();
+        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        cv.put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav");
+        cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SayaGyi");
+        cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+        if (uri == null) throw new IOException("MediaStore insert failed");
+        try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+            if (os == null) throw new IOException("openOutputStream failed");
+            os.write(wav);
+            os.flush();
+        }
+        cv.clear();
+        cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        getContentResolver().update(uri, cv, null, null);
+        return "Download/SayaGyi/" + name;
+    }
+
+    /** Renders the given text with the current/base/VIP/clone voice to a WAV in Downloads. */
+    private void exportInternal(String text, String voiceArg, JSONObject profile, String label) {
+        final String clean = text == null ? "" : text.trim();
+        if (clean.isEmpty()) { emitTts("error", "စာသား မရှိပါ"); return; }
+        try {
+            JSONObject cfg = config();
+            String voice = voiceArg != null && !voiceArg.isEmpty() ? voiceArg : cfg.optString("ttsVoice", "shoon");
+            if ((voice == null || voice.isEmpty()) && profile != null) voice = profile.optString("baseVoice", "shoon");
+            if (voice == null || voice.isEmpty()) voice = "shoon";
+            boolean isVip = voice.startsWith("vip-");
+            String baseVoice = voice;
+            float[] vipEmb = null;
+            emitTts("exporting", "0");
+            if (isVip) {
+                loadVipIfNeeded(cfg.optInt("threads", defaultThreads()));
+                if (!vip.has(voice)) { emitTts("error", "VIP အသံ မတွေ့ပါ: " + voice); return; }
+                baseVoice = vip.baseVoiceOf(voice);
+                vipEmb = vip.embedding(voice);
+            }
+            File dir = new File(new File(modelsDir("tts"), baseVoice), "");
+            if (!new File(dir, "encoder.onnx").isFile() || !new File(dir, "decoder.onnx").isFile()
+                    || !new File(dir, "voice.json").isFile()) {
+                emitTts("error", "မြန်မာအသံ မော်ဒယ် မထည့်ရသေးပါ — မော်ဒယ်များ ထပ်ထည့်ပါ");
+                return;
+            }
+            if (!tts.isLoadedFor(baseVoice)) {
+                emitTts("exporting", "loading");
+                tts.load(dir, cfg.optInt("threads", defaultThreads()), null);
+            }
+            if (ttsCancel) { emitTts("idle", ""); return; }
+            String json = requestPlan(clean, baseVoice);
+            if (ttsCancel) { emitTts("idle", ""); return; }
+            if (json == null) { emitTts("error", "စာသားဖတ်ရန် ပြင်ဆင်မှု အချိန်ကုန်သွားသည်"); return; }
+            JSONObject plan = new JSONObject(json);
+            if (!plan.optBoolean("ok", false)) { emitTts("error", plan.optString("error", "စာသားဖြင့် ဖတ်၍မရပါ")); return; }
+            JSONArray chunks = plan.optJSONArray("chunks");
+            if (chunks == null || chunks.length() == 0) { emitTts("error", "ဖတ်ပြရန် စာသား မထွက်ပါ"); return; }
+            int sr = plan.optInt("sampleRate", 24000);
+            int outSr = isVip ? VIP_SR : sr;
+            int gap = outSr / 5;
+            float semis = profile != null ? (float) profile.optDouble("semitones", 0) : 0f;
+            float bright = profile != null ? (float) profile.optDouble("brightnessDb", 0) : 0f;
+            float speed = profile != null ? (float) profile.optDouble("speed", 1.0) : 1f;
+            boolean useClone = profile != null && (Math.abs(semis) > 0.01f || Math.abs(bright) > 0.2f || Math.abs(speed - 1f) > 0.01f);
+
+            long t0 = SystemClock.elapsedRealtime();
+            ByteArrayOutputStream pcmOut = new ByteArrayOutputStream();
+            for (int ci = 0; ci < chunks.length(); ci++) {
+                if (ttsCancel) { emitTts("idle", ""); return; }
+                emitTts("exporting", (ci + 1) + "/" + chunks.length());
+                JSONObject ch = chunks.optJSONObject(ci);
+                if (ch == null) continue;
+                JSONArray ta = ch.optJSONArray("tokens");
+                JSONArray sa = ch.optJSONArray("style");
+                if (ta == null || ta.length() == 0 || sa == null) continue;
+                int[] tokens = new int[ta.length()];
+                for (int i = 0; i < tokens.length; i++) tokens[i] = ta.optInt(i);
+                float[] style = new float[sa.length()];
+                for (int i = 0; i < style.length; i++) style[i] = (float) sa.optDouble(i);
+                float[] samples = tts.runChunk(tokens, style);
+                if (isVip) samples = vip.convert(samples, sr, vipEmb);
+                else if (useClone) samples = VoiceClone.apply(samples, sr, semis, bright, speed);
+                boolean last = ci == chunks.length() - 1;
+                int total = samples.length + (last ? 0 : gap);
+                for (int i = 0; i < total; i++) {
+                    float v = i < samples.length ? samples[i] : 0f;
+                    if (v > 1f) v = 1f;
+                    if (v < -1f) v = -1f;
+                    int s16 = (int) Math.round(v * 32767f);
+                    pcmOut.write(s16 & 0xFF);
+                    pcmOut.write((s16 >> 8) & 0xFF);
+                }
+            }
+            if (ttsCancel) { emitTts("idle", ""); return; }
+            byte[] wav = wavBytes(pcmOut.toByteArray(), outSr);
+            String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
+            String name = "SayaGyi_" + sanitizeLabel(label.isEmpty() ? voice : label) + "_" + stamp + ".wav";
+            String saved = saveToDownloads(name, wav);
+            Log.i(TAG, "export " + saved + " bytes=" + wav.length + " sr=" + outSr
+                    + " ms=" + (SystemClock.elapsedRealtime() - t0));
+            emitTts("exported", saved);
+        } catch (Throwable t) {
+            Log.e(TAG, "export failed", t);
+            emitTts("error", "သိမ်း၍မရပါ: " + t.getMessage());
         }
     }
 
@@ -1376,6 +1793,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void speakClone(String text, String voice, String profileJson) {
+            final long stamp = ++userStamp;
             JSONObject p = null;
             try { if (profileJson != null && !profileJson.isEmpty()) p = new JSONObject(profileJson); }
             catch (Exception ignored) {}
@@ -1383,11 +1801,12 @@ public class MainActivity extends Activity {
             final String t = text == null ? "" : text;
             ttsCancel = true;
             stopTtsAudio();
-            ttsExec.execute(() -> ttsSpeak(t, voice, prof));
+            ttsExec.execute(() -> { if (userStamp != stamp) return; ttsSpeak(t, voice, prof); });
         }
 
         @JavascriptInterface
         public void speak(String text) {
+            final long stamp = ++userStamp;
             final String t = text == null ? "" : text;
             ttsCancel = true;
             stopTtsAudio();
@@ -1397,26 +1816,159 @@ public class MainActivity extends Activity {
                 if (!pc.isEmpty()) prof = new JSONObject(pc);
             } catch (Exception ignored) {}
             final JSONObject p = prof;
-            ttsExec.execute(() -> ttsSpeak(t, null, p));
+            ttsExec.execute(() -> { if (userStamp != stamp) return; ttsSpeak(t, null, p); });
         }
 
         @JavascriptInterface
         public void speakWithVoice(String text, String voice) {
+            final long stamp = ++userStamp;
             final String t = text == null ? "" : text;
             final String v = voice == null ? "" : voice;
             ttsCancel = true;
             stopTtsAudio();
-            ttsExec.execute(() -> ttsSpeak(t, v, null));
+            ttsExec.execute(() -> { if (userStamp != stamp) return; ttsSpeak(t, v, null); });
+        }
+
+        @JavascriptInterface
+        public void previewSpeak(String key, String text, String voice, String profileJson) {
+            final long stamp = ++userStamp;
+            JSONObject p = null;
+            try { if (profileJson != null && !profileJson.isEmpty()) p = new JSONObject(profileJson); } catch (Exception ignored) {}
+            final JSONObject prof = p;
+            final String k = key == null ? "" : key;
+            final String t = text == null ? "" : text;
+            final String v = voice == null ? "" : voice;
+            ttsCancel = true;
+            stopTtsAudio();
+            ttsExec.execute(() -> {
+                if (userStamp != stamp) return;
+                ttsBusy = true;
+                try {
+                    ttsCancel = false;
+                    long t0 = SystemClock.elapsedRealtime();
+                    if (playPreviewCache(k)) {
+                        Log.i(TAG, "preview cache hit " + k + " ms=" + (SystemClock.elapsedRealtime() - t0));
+                        return;
+                    }
+                    synthToCache(t, v, prof, k, false);
+                    Log.i(TAG, "preview " + k + " ms=" + (SystemClock.elapsedRealtime() - t0));
+                } catch (Throwable ex) {
+                    Log.e(TAG, "previewSpeak failed", ex);
+                    emitTts("error", String.valueOf(ex.getMessage()));
+                    emitTts("idle", "");
+                } finally {
+                    ttsBusy = false;
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void warmPreview(String key, String text, String voice, String profileJson) {
+            JSONObject p = null;
+            try { if (profileJson != null && !profileJson.isEmpty()) p = new JSONObject(profileJson); } catch (Exception ignored) {}
+            final JSONObject prof = p;
+            final String k = key == null ? "" : key;
+            final String t = text == null ? "" : text;
+            final String v = voice == null ? "" : voice;
+            final long stamp = userStamp;
+            ttsExec.execute(() -> {
+                if (ttsBusy || userStamp != stamp) return;
+                File pcm = previewPcm(k);
+                if (pcm.isFile() && pcm.length() > 2000 && previewSr(k).isFile()) return;
+                ttsBusy = true;
+                try {
+                    ttsCancel = false;
+                    synthToCache(t, v, prof, k, true);
+                } catch (Throwable e) {
+                    Log.w(TAG, "warmPreview failed: " + e);
+                } finally {
+                    ttsBusy = false;
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void warmupTts(String voice) {
+            final String v = voice == null ? "" : voice;
+            final long stamp = userStamp;
+            ttsExec.execute(() -> {
+                if (ttsBusy || userStamp != stamp) return;
+                ttsBusy = true;
+                try {
+                    ttsCancel = false;
+                    long t0 = SystemClock.elapsedRealtime();
+                    JSONObject cfg = config();
+                    int th = cfg.optInt("threads", defaultThreads());
+                    String sel = v.isEmpty() ? cfg.optString("ttsVoice", "shoon") : v;
+                    String base = sel;
+                    boolean vipFresh = false;
+                    if (sel.startsWith("vip-")) {
+                        vipFresh = !vip.isLoaded();
+                        loadVipIfNeeded(th);
+                        if (!vip.has(sel)) return;
+                        base = vip.baseVoiceOf(sel);
+                    }
+                    if (userStamp != stamp) return;
+                    File dir = new File(new File(modelsDir("tts"), base), "");
+                    if (!new File(dir, "encoder.onnx").isFile() || !new File(dir, "decoder.onnx").isFile()
+                            || !new File(dir, "voice.json").isFile()) return;
+                    boolean fresh = false;
+                    if (!tts.isLoadedFor(base)) {
+                        tts.load(dir, th, null);
+                        fresh = true;
+                        Log.i(TAG, "warmup " + sel + " ms=" + (SystemClock.elapsedRealtime() - t0));
+                    }
+                    if ((fresh || vipFresh) && userStamp == stamp) {
+                        // one short silent synthesis so ONNX Runtime's first-run init is paid now,
+                        // not when the user taps play / preview
+                        long tw = SystemClock.elapsedRealtime();
+                        synthToCache("မင်္ဂလာပါ။", sel, null, null, true);
+                        Log.i(TAG, "warm synth " + sel + " ms=" + (SystemClock.elapsedRealtime() - tw));
+                    }
+                } catch (Throwable e) {
+                    Log.w(TAG, "warmup failed: " + e);
+                } finally {
+                    ttsBusy = false;
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void exportSpeech(String text, String voice, String profileJson, String label) {
+            final long stamp = ++userStamp;
+            JSONObject p = null;
+            try { if (profileJson != null && !profileJson.isEmpty()) p = new JSONObject(profileJson); } catch (Exception ignored) {}
+            final JSONObject prof = p;
+            final String t = text == null ? "" : text;
+            final String v = voice == null ? "" : voice;
+            final String lab = label == null ? "" : label;
+            ttsCancel = true;
+            stopTtsAudio();
+            ttsExec.execute(() -> {
+                if (userStamp != stamp) return;
+                ttsBusy = true;
+                try {
+                    ttsCancel = false;
+                    exportInternal(t, v, prof, lab);
+                } catch (Throwable e) {
+                    Log.e(TAG, "exportSpeech failed", e);
+                    emitTts("error", String.valueOf(e.getMessage()));
+                } finally {
+                    ttsBusy = false;
+                }
+            });
         }
 
         @JavascriptInterface
         public void stopSpeak() {
+            userStamp++;
             ttsCancel = true;
             stopTtsAudio();
         }
 
         @JavascriptInterface
         public void unloadTts() {
+            userStamp++;
             ttsCancel = true;
             stopTtsAudio();
             ttsExec.execute(() -> {

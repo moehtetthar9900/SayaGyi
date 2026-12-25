@@ -151,3 +151,27 @@ Concept တစ်ခုကို ရွေးပြီး `app/assets/www/index.
 **နိဂုံး** — STT pipeline (မိုက် → PCM → whisper → text → UI) အလုပ်လုပ်သည်။ မြန်မာစာလုံး တိကျမှုအတွက် Whisper large-v3 (full) သို့မဟုတ် မြန်မာ fine-tuned ASR model လိုအပ်သည် — နောက်ထပ် လုပ်ရမည့်အလုပ်။
 
 **Hold-to-record UI test (emulator)** — simulated `pointerdown` → `recording` events (level) → `pointerup` → `empty:အသံ မကြားပါ` (emulator မိုက် အသံမရှိ)၊ state/hint/rec class များ မှန်ကန်စွာ ပြောင်း ✓။ Screenshot: `screenshot-stt-hold.png`, `screenshot-tts-vip.png`, `screenshot-voice-picker-vip.png`။
+
+
+## v1.4 — အသံစောင့်ချိန် လျှော့ချခြင်း · အသံဖိုင် ဒေါင်းလုဒ် (WAV)
+
+**၁။ နားထောင်ရင် စောင့်ရတဲ့ အချိန် လျှော့ချခြင်း**
+- **Boot warm-up** — app စတင်တာနဲ့ `warmupTts()` က ရွေးထားတဲ့အသံရဲ့ Nara model (VIP ဆိုရင် VIP engine ပါ) ကို background မှာ တင်ပြီး `"မင်္ဂလာပါ။"` ကို တစ်ချက်တိတ်တဆိတ် ဖတ်စမ်းထားသည် — ONNX Runtime ရဲ့ ပထမဆုံး run အချိန်ကို ကြိုပေးဆပ်ထားသလို ဖြစ်လို့ နှိပ်လိုက်တာနဲ့ အသံ မြန်မြန်ထွက်သည်။
+- **Preview cache** — `filesDir/preview/` မှာ အသံတစ်ခုစီရဲ့ နမူနာအသံကို cache လုပ်ထားသည် (`previewSpeak()`). ဒုတိယအကြိမ် ▶ နှိပ်ရင် model မတင်၊ G2P မလုပ်၊ ဖတ်စရာမလို — cache ဖိုင်ကို တိုက်ရိုက်ဖွင့်ပြီး ချက်ချင်းထွက်သည် (emulator ပေါ် 70–600 ms)။
+- **နောက်ခံ warming** — voice picker ဖွင့်ရင် ထည့်ထားတဲ့ base အသံများ + clone များရဲ့ preview ကို background မှာ ကြိုဖန်တီးပြီး cache လုပ်သည်; VIP engine ကိုလည်း တစ်ခါ ကြိုတင်တင်ထားသည် (`warmVipEngine()`). User နှိပ်လိုက်ရင် `userStamp` ကြောင့် background အလုပ် ချက်ချင်းရပ်ပြီး user အလုပ်ကို ဦးစားပေးသည်။
+- **First-sentence split** — `engine.html` က ပထမစာကြောင်းကို chunk သီးသန့်ခွဲဖတ်သည် (အရင် `planSentenceChunks` က "မင်္ဂလာပါ။" လို စာကြောင်းတိုကို နောက်စာကြောင်းနဲ့ ပေါင်းထားလို့ ပထမ chunk ကြီးနေရာမှ ယခု သေးသွား) → အသံစထွက်ချိန် ပိုမြန်။
+- **6 s AudioTrack buffer** — chunk N အသံထွက်နေစဉ် chunk N+1 ကို တစ်ပြိုင်နက် ဖန်တီးနိုင်လို့ chunk ကြား ရပ်နားချိန် လျော့သည် (VIP မှာ အထူးသိသာ)။
+- **Stale request guard** — အသံတစ်ခု ဖတ်နေစဉ်/နောက်ခံလုပ်နေစဉ် နောက်တစ်ခုကို နှိပ်ရင် ဟောင်းတဲ့အလုပ် ရပ်ပြီး အသစ်ကိုပဲ လုပ်သည် (အရင် queued task များ ဆက်ဖတ်နေတာ မရှိတော့)။
+
+**တိုင်းတာချက် (emulator API 36, 4 cores, arm64 — ဖုန်းအစစ်မှာ ပိုမြန်)**
+- Base Shoon (warm): နှိပ် → အသံထွက် **~0.9 s** (အရင် model load ပါလို့ 3–5 s) · Clone TestVoice: **~0.6 s**
+- VIP Hla Gyi (warm): **~2.6–4.0 s** — ထဲက convert တစ်ခုက 1.6–2.7 s (emulator INT8 CPU နှေး); ဖုန်းမှာ ~0.4–0.8 s ခန့် မျှော်လင့်နိုင်
+- Cached preview ▶: **70–600 ms** · VIP ပထမဆုံး preview (cache မရှိ): **~3.5 s** emulator, ပြီးရင် cache hit
+- Boot warm: base ~2.8 s + warm synth ~0.5–1.7 s · VIP ~3.2 s + ~2.0 s (background, UI ကို မပိတ်ဆို့)
+
+**၂။ အသံဖိုင် ဒေါင်းလုဒ် (WAV)**
+- TTS စာမျက်နှာမှာ **"အသံဖိုင် ဒေါင်းလုဒ်လုပ်မည် (WAV)"** ခလုတ် (`#btnDownload`) ထည့်ထားသည်။
+- `exportSpeech()` က ရွေးထားတဲ့အသံ (Nara base / VIP / ငါ့အသံ clone) နဲ့ စာသားတစ်ခုလုံးကို native rate အတိုင်း (base/clone 24 kHz · VIP 22.05 kHz, chunk ကြား 0.2 s အနားပေးပြီး) 16-bit mono WAV ဖန်တီးပြီး **`Download/SayaGyi/SayaGyi_<အသံအမည်>_<ရက်စွဲ_အချိန်>.wav`** မှာ သိမ်းသည် (MediaStore — storage permission မလို)။
+- UI မှာ progress `အသံဖိုင် ပြင်ဆင်နေသည်… (2/3)` → `သိမ်းပြီးပါပြီ — Download/SayaGyi/…` ပြပြီး toast ပေါ်သည်; ဖိုင်ကို Files app / music player တွေမှာ တွေ့နိုင်သည်။
+- စမ်းသပ်ပြီး — Shoon WAV 200,444 B (24 kHz, 4.17 s, rms 2,000+), VIP Hla Gyi WAV 148,640 B (22.05 kHz, 3.37 s, rms 2,009), Clone TestVoice WAV (F0 245 → 161 Hz — clone ချိန်ညှိမှု ပါဝင်) ✓
+- Screenshots: `screenshot-tts-download.png`, `screenshot-voice-picker-vip.png`

@@ -234,3 +234,7 @@ select.btn{appearance:none;-webkit-appearance:none;text-align:center;padding:12p
 /* VIP badge in voice picker */
 .vipbadge{display:inline-block;font-size:9px;font-weight:800;color:#5B3FE0;background:#EFEAFF;border-radius:6px;
   padding:1px 5px 2px;vertical-align:middle;margin-left:2px;letter-spacing:.3px}
+
+/* download button (v1.4) */
+.dlbtn{width:100%;margin-top:9px;padding:11px 14px;font-size:13px;border-radius:20px}
+.dlbtn.busy{opacity:.65}
